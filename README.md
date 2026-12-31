@@ -98,3 +98,12 @@ the game up and `--play` starts it.
 Built on [xboxrecomp](https://github.com/sp00nznet/xboxrecomp) by sp00nz and contributors,
 which includes code from [xemu](https://github.com/xemu-project/xemu). See
 [THIRD-PARTY.md](THIRD-PARTY.md).
+
+## Licence
+
+The code of this port is under the [MIT licence](LICENSE). That does not cover:
+
+- the game itself, its name and its characters, which belong to their owners
+- the BigPod Recomps logo and the launcher icon (`launcher\logo.png`, `icon.png`, `launcher.ico`)
+- other people's software, including the parts of xboxrecomp that come from xemu and are under
+  the LGPL, and the changes to those parts in `toolkit.patch`; see [THIRD-PARTY.md](THIRD-PARTY.md)
