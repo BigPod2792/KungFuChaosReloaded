@@ -22,10 +22,10 @@ its owner.
 You need:
 
 - Windows 10 or 11, 64-bit
-- a graphics chip with Direct3D 11 (feature level 11.0)
-- an unmodified copy of the **European** release (English, French, German): a disc image
-  (`.iso`) or a folder with its files; other releases do not work
-- about 6 GB of free space
+- GPU with Direct3D 11 (feature level 11.0) support
+- An unmodified copy of the **European** release (English, French, German): a disc image
+  (`.iso`) or a folder with its files; other regions have not been tested
+- Around 6 GB of free space
 
 Then:
 
