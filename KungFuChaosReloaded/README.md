@@ -53,7 +53,7 @@ the settings and backs up the saves. Then everything is in its data folder for t
 Controllers can be plugged in at any time; the first one is player 1, and the keyboard always
 plays along with it.
 
-| Xbox | Modern Xbox | PlayStation |
+| OG Xbox | Modern Xbox | PlayStation |
 | --- | --- | --- |
 | A, B, X, Y | A, B, X, Y | Cross, Circle, Square, Triangle |
 | White, Black | LB, RB | L1, R1 |
