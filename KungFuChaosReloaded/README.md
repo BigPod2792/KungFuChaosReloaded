@@ -11,7 +11,7 @@ its owner.
 
 ## What you get
 
-- Locked 60 FSP
+- Locked 60 FPS
 - Supported resolutions: 480p, 1080p, 1440p and 4K
 - Supported aspect ratios: 4:3, 16:9 and 16:10
 - Added Video screen in the game's own options, and Quit in its main menu
