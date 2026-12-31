@@ -11,22 +11,22 @@ its owner.
 
 ## What you get
 
-- 60 frames per second
-- 480p, 1080p, 1440p and 4K
-- 4:3, 16:9 and 16:10, with a wider view of the scene instead of a stretched picture
-- windowed, borderless or full screen; F11 switches any time
-- a Video screen in the game's own options, and Quit in its main menu
-- PlayStation 5 and Xbox controllers for up to four players, with button icons that match
+- Locked 60 FPS
+- Supported resolutions: 480p, 1080p, 1440p and 4K
+- Supported aspect ratios: 4:3, 16:9 and 16:10
+- Supported display modes: windowed, borderless and fullscreen (F11 switches any time)
+- Added Video screen in the game's own options, and Quit in its main menu
+- Native support for PlayStation 5 and Xbox controllers for up to four players with matching button icons
 
 ## Playing
 
 You need:
 
 - Windows 10 or 11, 64-bit
-- a graphics chip with Direct3D 11 (feature level 11.0)
-- an unmodified copy of the **European** release (English, French, German): a disc image
-  (`.iso`) or a folder with its files; other releases do not work
-- about 6 GB of free space
+- GPU with Direct3D 11 (feature level 11.0) support
+- An unmodified copy of the **European** release (English, French, German): a disc image
+  (`.iso`) or a folder with its files; other regions have not been tested
+- Around 6 GB of free space
 
 Then:
 
@@ -54,7 +54,7 @@ the settings and backs up the saves. Then everything is in its data folder for t
 Controllers can be plugged in at any time; the first one is player 1, and the keyboard always
 plays along with it.
 
-| Xbox | Modern Xbox | PlayStation |
+| OG Xbox | Modern Xbox | PlayStation |
 | --- | --- | --- |
 | A, B, X, Y | A, B, X, Y | Cross, Circle, Square, Triangle |
 | White, Black | LB, RB | L1, R1 |
