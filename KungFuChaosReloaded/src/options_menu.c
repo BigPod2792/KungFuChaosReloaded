@@ -28,6 +28,8 @@
 extern int  nv2a_gpu_set_size(int w, int h);          /* toolkit: nv2a_gpu_d3d11.c */
 extern void nv2a_gpu_set_tex_swap(int (*fn)(uint64_t, uint32_t, uint32_t, uint32_t **, uint32_t *));  /* same */
 extern void xbox_FramebufferWindowResize(int w, int h);  /* toolkit: fb_present.c */
+extern int  xbox_FramebufferWindowMode(void);
+extern void xbox_FramebufferWindowSetMode(int mode);
 
 extern void recomp_exit_hook_run(const char *why);      /* toolkit: recomp_exit_hook.c */
 
@@ -50,6 +52,11 @@ static const Choice k_shape[] = {           /* a:b */
     { "16:9",  "VIDEO_SHAPE_16_9",  16, 9 },
     { "16:10", "VIDEO_SHAPE_16_10", 16, 10 },
 };
+static const Choice k_display[] = {         /* a: the toolkit's window mode */
+    { "windowed",   "VIDEO_DISPLAY_WIN",  0, 0 },
+    { "borderless", "VIDEO_DISPLAY_LESS", 1, 0 },
+    { "fullscreen", "VIDEO_DISPLAY_FULL", 2, 0 },
+};
 static const Choice k_icons[] = {           /* a: ICONS_ */
     { "auto",     "VIDEO_ICONS_AUTO", ICONS_AUTO,     0 },
     { "ps5",      "VIDEO_ICONS_PS5",  ICONS_PS5,      0 },
@@ -66,11 +73,13 @@ static Row s_row[] = {
     { "resolution", "VideoResolution", k_res,   4, 1 },
     { "shape",      "VideoShape",      k_shape, 3, 0 },
     { "icons",      "VideoIcons",      k_icons, 4, 0 },
+    { "display",    "VideoDisplay",    k_display, 3, 0 },
 };
-#define N_ROW 3
+#define N_ROW 4
 #define RES   (&s_row[0])
 #define SHAPE (&s_row[1])
 #define ICONS (&s_row[2])
+#define DISPLAY (&s_row[3])
 
 static int s_on;                /* the GPU renderer is in use */
 static float s_aspect;          /* the shape to give the game; 0: leave its own */
@@ -89,14 +98,19 @@ static void settings_load(void)
 {
     char line[128], key[32], value[64];
     FILE *f = fopen(SETTINGS_FILE, "r");
-    int i;
+    int i, old = 0, given = 0;
     if (!f)
         return;
     while (fgets(line, sizeof line, f))
-        if (sscanf(line, " %31[a-z_] = %63s", key, value) == 2)
+        if (sscanf(line, " %31[a-z_] = %63s", key, value) == 2) {
+            old |= !strcmp(key, "fullscreen") && *value == '1';
+            given |= !strcmp(key, DISPLAY->setting);
             for (i = 0; i < N_ROW; i++)
                 if (!strcmp(key, s_row[i].setting))
                     row_pick(&s_row[i], value);
+        }
+    if (old && !given)                  /* as v0.1.0 kept it */
+        DISPLAY->current = 1;
     fclose(f);
 }
 
@@ -145,6 +159,7 @@ static int shape_of(int w, int h)
 void options_menu_init(void)
 {
     const char *gpu = getenv("RECOMP_GPU"), *size = getenv("RECOMP_GPU_SIZE");
+    const char *full = getenv("RECOMP_FULLSCREEN");
     char text[32];
     int w, h, i;
 
@@ -164,6 +179,10 @@ void options_menu_init(void)
     }
     SHAPE->current = shape_of(GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
     settings_load();
+    if (full && *full)
+        DISPLAY->current = *full == '2' ? 2 : *full != '0';
+    else
+        _putenv_s("RECOMP_FULLSCREEN", DISPLAY->current == 2 ? "2" : DISPLAY->current ? "1" : "0");
     row_pick(RES, getenv("KFC_RESOLUTION"));
     row_pick(SHAPE, getenv("KFC_SHAPE"));
     row_pick(ICONS, getenv("KFC_ICONS"));
@@ -222,6 +241,11 @@ static const struct { const char *key; const wchar_t *text; } k_text[] = {
     { "VIDEO_SHAPE_4_3",    L"4:3" },
     { "VIDEO_SHAPE_16_9",   L"16:9" },
     { "VIDEO_SHAPE_16_10",  L"16:10" },
+    { "VIDEO_DISPLAY",      L"Display" },
+    { "VIDEO_DISPLAY_SUB",  L"F11 Switches Any Time" },
+    { "VIDEO_DISPLAY_WIN",  L"Windowed" },
+    { "VIDEO_DISPLAY_LESS", L"Borderless" },
+    { "VIDEO_DISPLAY_FULL", L"Fullscreen" },
     { "VIDEO_ICONS",        L"Button Icons" },
     { "VIDEO_ICONS_SUB",    L"Automatic Follows Player 1's Controller" },
     { "VIDEO_ICONS_AUTO",   L"Automatic" },
@@ -312,6 +336,8 @@ uint32_t options_menu_property(uint32_t name, uint32_t like)
         r->value = data + 4;
         r->object = prop;
     }
+    if (r == DISPLAY)                   /* F11 may have changed it */
+        r->current = xbox_FramebufferWindowMode();
     if (r->object)
         MEM32(r->value) = (uint32_t)r->current;
     return r->object;
@@ -329,6 +355,12 @@ void options_menu_changed(void)
         r->current = (int)v;
         if (r == ICONS) {
             pad_icons_choose((int)v);
+            settings_save(r);
+            continue;
+        }
+        if (r == DISPLAY) {
+            fprintf(stderr, "[MENU] display %s\n", r->choice[v].name);
+            xbox_FramebufferWindowSetMode(r->choice[v].a);
             settings_save(r);
             continue;
         }
@@ -374,7 +406,7 @@ static const char k_row[] =
 
 static const char k_screen[] =
     "\r\n<SCREEN thisscreen=\"videooptions.fes\" nextscreen=\"gameoptions.fes\" title=\"VIDEO_TITLE\" "
-    "screentype=\"SCREEN_TYPE_CULDESAC\" selectablesheight=\"3\" "
+    "screentype=\"SCREEN_TYPE_CULDESAC\" selectablesheight=\"4\" "
     "negativebutton=\"B\" negativebuttontext=\"IDS_BUTTON_BACK\">\r\n\r\n"
     "\t<TOGGLE text=\"VIDEO_RES\" verticalposition=\"0.33\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
     "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_RES_SUB\" globalproperty=\"VideoResolution\" "
@@ -384,9 +416,13 @@ static const char k_screen[] =
     "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_SHAPE_SUB\" globalproperty=\"VideoShape\" "
     "entrancetotaltime=\"0.30\" entrancedelay=\"0.07\" entrancestyle=\"SLIDE_DOWN\" "
     "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\"></TOGGLE>\r\n\r\n"
-    "\t<TOGGLE text=\"VIDEO_ICONS\" verticalposition=\"0.57\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
-    "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_ICONS_SUB\" globalproperty=\"VideoIcons\" "
+    "\t<TOGGLE text=\"VIDEO_DISPLAY\" verticalposition=\"0.57\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_DISPLAY_SUB\" globalproperty=\"VideoDisplay\" "
     "entrancetotaltime=\"0.30\" entrancedelay=\"0.14\" entrancestyle=\"SLIDE_DOWN\" "
+    "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\"></TOGGLE>\r\n\r\n"
+    "\t<TOGGLE text=\"VIDEO_ICONS\" verticalposition=\"0.69\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_ICONS_SUB\" globalproperty=\"VideoIcons\" "
+    "entrancetotaltime=\"0.30\" entrancedelay=\"0.21\" entrancestyle=\"SLIDE_DOWN\" "
     "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\"></TOGGLE>\r\n\r\n"
     "\t<SUBTITLE verticalposition=\"0.82\" horizontalposition=\"0.5\"></SUBTITLE>\r\n\r\n</SCREEN>\r\n";
 

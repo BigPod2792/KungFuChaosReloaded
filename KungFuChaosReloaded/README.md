@@ -14,6 +14,7 @@ its owner.
 - Locked 60 FPS
 - Supported resolutions: 480p, 1080p, 1440p and 4K
 - Supported aspect ratios: 4:3, 16:9 and 16:10
+- Supported display modes: windowed, borderless and fullscreen (F11 switches any time)
 - Added Video screen in the game's own options, and Quit in its main menu
 - Native support for PlayStation 5 and Xbox controllers for up to four players with matching button icons
 

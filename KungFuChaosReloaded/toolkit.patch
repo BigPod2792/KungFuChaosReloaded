@@ -393,6 +393,24 @@ index 2c61727..ce8fdee 100644
              fprintf(stderr, "  [KERNEL] summary: %lld total calls, latest ordinal %u (slot %d) esp=0x%08X\n",
                      g_kernel_call_count, ordinal, slot, g_esp);
              /* And which ones, ranked. "Latest" names whatever the sample
+diff --git a/src/kernel/kernel_file.c b/src/kernel/kernel_file.c
+index 398ae5e..2a54873 100644
+--- a/src/kernel/kernel_file.c
++++ b/src/kernel/kernel_file.c
+@@ -380,6 +380,13 @@ NTSTATUS __stdcall xbox_NtCreateFile(
+                 WideCharToMultiByte(CP_ACP, 0, slash + 1, -1, leaf, sizeof leaf, NULL, NULL))
+                 cache_volume = xbox_is_cache_partition_image(leaf);
+             *slash = 0;
++            /* The files of X:, Y: and Z: are in Cache (kernel_path.c), not beside
++             * the images. Shrek lists z:\ to compare its copy of a level with the
++             * disc's; shown the images it copied over a file it had open. */
++            if (cache_volume && wcslen(win_path) + 7 < MAX_PATH) {
++                wcscat_s(win_path, MAX_PATH, L"\\Cache");
++                CreateDirectoryW(win_path, NULL);
++            }
+             xbox_log(XBOX_LOG_INFO, XBOX_LOG_FILE,
+                      "NtCreateFile: directory open of a device image, "
+                      "using its containing directory instead");
 diff --git a/src/kernel/kernel_hal.c b/src/kernel/kernel_hal.c
 index 38aeeaf..0c31ae7 100644
 --- a/src/kernel/kernel_hal.c
@@ -562,10 +580,10 @@ index 0000000..444c061
 +#endif
 diff --git a/src/kernel/nv2a_gpu_d3d11.c b/src/kernel/nv2a_gpu_d3d11.c
 new file mode 100644
-index 0000000..ec53623
+index 0000000..32a224a
 --- /dev/null
 +++ b/src/kernel/nv2a_gpu_d3d11.c
-@@ -0,0 +1,2503 @@
+@@ -0,0 +1,2565 @@
 +/**
 + * Direct3D 11 renderer for the pushbuffer executor (nv2a_gpu.h). RECOMP_GPU=1.
 + *
@@ -2762,6 +2780,65 @@ index 0000000..ec53623
 +static uint32_t s_back_w, s_back_h;
 +static int      s_shown = 1;            /* the back buffer holds no new frame */
 +
++/* Mode 2 of the window: the display to ourselves. The window covers its monitor
++ * first, so the back buffer has the desktop's size and the display mode stays as it
++ * is. Windows takes the display back at Alt+Tab; it is asked for again when the
++ * window is in front. A flip-model chain must be resized after either change. */
++extern int xbox_FramebufferWindowMode(void);
++extern void xbox_FramebufferWindowExclusive(int on);
++static int s_excl;
++
++static void swap_mode(HWND hwnd)
++{
++    static uint32_t again;
++    static int refused;
++    int want = xbox_FramebufferWindowMode() == 2;
++    BOOL is = FALSE;
++    MONITORINFO mi;
++    RECT c;
++    HRESULT hr;
++
++    if (!want)
++        refused = 0;
++    if (s_excl) {
++        if (SUCCEEDED(IDXGISwapChain1_GetFullscreenState(s_swap, &is, NULL)) && is && want)
++            return;
++        if (is)
++            IDXGISwapChain1_SetFullscreenState(s_swap, FALSE, NULL);
++        s_excl = 0;
++        s_back_w = 0;
++        again = s_frame + 30;
++        fprintf(stderr, "[GPU11] exclusive full screen off\n");
++        xbox_FramebufferWindowExclusive(0);
++        return;
++    }
++    if (!want || refused >= 3 || (int32_t)(s_frame - again) < 0
++        || GetForegroundWindow() != hwnd || IsIconic(hwnd))
++        return;
++    again = s_frame + 30;
++    mi.cbSize = sizeof mi;
++    if (!GetClientRect(hwnd, &c) || !GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi))
++        return;
++    if (c.right != mi.rcMonitor.right - mi.rcMonitor.left || c.bottom != mi.rcMonitor.bottom - mi.rcMonitor.top) {
++        xbox_FramebufferWindowExclusive(0);     /* not in place yet */
++        return;
++    }
++    xbox_FramebufferWindowExclusive(1);
++    hr = IDXGISwapChain1_SetFullscreenState(s_swap, TRUE, NULL);
++    s_back_w = 0;
++    if (hr != S_OK) {
++        /* Unsupported: the screen hangs off another graphics chip than the one drawing,
++         * as in many laptops. The window stays borderless. */
++        refused = hr == DXGI_ERROR_UNSUPPORTED ? 3 : refused + 1;
++        fprintf(stderr, "[GPU11] exclusive full screen refused (0x%08lX): staying borderless\n", (unsigned long)hr);
++        xbox_FramebufferWindowExclusive(0);
++        return;
++    }
++    s_excl = 1;
++    refused = 0;
++    fprintf(stderr, "[GPU11] exclusive full screen on (%ldx%ld)\n", c.right, c.bottom);
++}
++
 +static int swap_ready(void)
 +{
 +    static int off = -1, failed;
@@ -2774,6 +2851,8 @@ index 0000000..ec53623
 +        const char *e = getenv("RECOMP_GPU_DIRECT");
 +        off = e && *e == '0';
 +    }
++    if (s_swap && hwnd)
++        swap_mode(hwnd);
 +    if (off || failed || !hwnd || !GetClientRect(hwnd, &c))
 +        return 0;
 +    w = (uint32_t)(c.right - c.left);
@@ -2853,7 +2932,8 @@ index 0000000..ec53623
 +    if (s_shown || !s_swap)
 +        return;
 +    s_shown = 1;
-+    IDXGISwapChain1_Present(s_swap, 0, 0);
++    /* No compositor to hide a tear when the display is ours: wait for its refresh. */
++    IDXGISwapChain1_Present(s_swap, s_excl ? 1 : 0, 0);
 +}
 +
 +static void write_bmp(const char *path, const char *tail, const uint32_t *px,
@@ -4031,9 +4111,18 @@ index 94c6b17..e116399 100644
          if ((unsigned)s_npads > s_ndp)
              s_ndp = (unsigned)s_npads;      /* a port for every pad */
 diff --git a/src/video/fb_present.c b/src/video/fb_present.c
-index cee70c0..db9d5cd 100644
+index cee70c0..cf3db84 100644
 --- a/src/video/fb_present.c
 +++ b/src/video/fb_present.c
+@@ -17,7 +17,7 @@
+  * The window opens at RECOMP_WINDOW_SCALE times the frame (default 2, made
+  * smaller until it fits the desktop) and can be resized; the frame is
+  * letterboxed to its 4:3 shape. F11 or Alt+Enter toggles borderless
+- * fullscreen, RECOMP_FULLSCREEN=1 starts in it. Closing the window ends the
++ * fullscreen, RECOMP_FULLSCREEN=1 starts in it (2: with the display to itself). Closing the window ends the
+  * process, as the SDL window does.
+  *
+  * Off unless RECOMP_FB_WINDOW is set.
 @@ -152,6 +152,48 @@ void xbox_FramebufferWindowSetAA(uint32_t sy)
      s_fb_aa_sy = sy ? sy : 1;
  }
@@ -4101,10 +4190,11 @@ index cee70c0..db9d5cd 100644
      s_present_idx = next;
      ReleaseSRWLockExclusive(&s_present_lock);
  }
-@@ -244,28 +288,57 @@ void xbox_FramebufferWindowFrameStats(uint32_t draws)
+@@ -244,28 +288,91 @@ void xbox_FramebufferWindowFrameStats(uint32_t draws)
  /* Alt+Enter / F11: borderless fullscreen on the window's monitor, and back.
   * (DXGI's own Alt+Enter, exclusive mode at the frame's 640x480, is off --
   * gpu_present.c; both presenters letterbox to any size.) */
+-static void fb_toggle_fullscreen(HWND h)
 +static int s_fb_full;
 +static RECT s_fb_saved;                 /* the window's place when it is not */
 +
@@ -4136,41 +4226,87 @@ index cee70c0..db9d5cd 100644
 +        PostMessageA(s_fb_hwnd, WM_FB_RESIZE, (WPARAM)w, (LPARAM)h);
 +}
 +
- static void fb_toggle_fullscreen(HWND h)
++/* How the window is shown: 0 a window, 1 borderless over its monitor, 2 the same
++ * with the display to itself. The renderer takes and gives back the display in
++ * mode 2 (nv2a_gpu_d3d11.c), and only it can: while it holds the display the
++ * window is left alone, and it asks again once it has let go. */
++#define WM_FB_MODE (WM_APP + 2)
++static volatile LONG s_fb_mode, s_fb_exclusive;
++static int s_fb_last_full = 1;          /* what F11 goes to */
++
++int xbox_FramebufferWindowMode(void) { return (int)s_fb_mode; }
++
++void xbox_FramebufferWindowSetMode(int mode)
++{
++    if (mode < 0 || mode > 2)
++        return;
++    if (mode)
++        s_fb_last_full = mode;
++    InterlockedExchange(&s_fb_mode, mode);
++    if (s_fb_hwnd)
++        PostMessageA(s_fb_hwnd, WM_FB_MODE, 0, 0);
++}
++
++/* From the renderer: it has taken (1) or let go of (0) the display. Also used
++ * with an unchanged value to have the window put in place again. */
++void xbox_FramebufferWindowExclusive(int on)
++{
++    InterlockedExchange(&s_fb_exclusive, on);
++    if (!on && s_fb_hwnd)
++        PostMessageA(s_fb_hwnd, WM_FB_MODE, 0, 0);
++}
++
++static void fb_apply_mode(HWND h)
  {
 -    static int full;
 -    static RECT saved;
      static LONG_PTR saved_style;
 -    if (!full) {
-+    if (!s_fb_full) {
++    if (s_fb_exclusive || IsIconic(h))
++        return;
++    if (s_fb_mode) {
          MONITORINFO mi;
          mi.cbSize = sizeof mi;
          if (!GetMonitorInfoA(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi))
              return;
 -        GetWindowRect(h, &saved);
-+        GetWindowRect(h, &s_fb_saved);
-         saved_style = GetWindowLongPtrA(h, GWL_STYLE);
+-        saved_style = GetWindowLongPtrA(h, GWL_STYLE);
++        if (!s_fb_full) {
++            GetWindowRect(h, &s_fb_saved);
++            saved_style = GetWindowLongPtrA(h, GWL_STYLE);
++            s_fb_full = 1;
++        }
          SetWindowLongPtrA(h, GWL_STYLE, (saved_style & ~WS_OVERLAPPEDWINDOW) | WS_POPUP);
          SetWindowPos(h, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
                       mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top,
                       SWP_FRAMECHANGED | SWP_SHOWWINDOW);
 -        full = 1;
-+        s_fb_full = 1;
-     } else {
+-    } else {
++    } else if (s_fb_full) {
          SetWindowLongPtrA(h, GWL_STYLE, saved_style);
 -        SetWindowPos(h, NULL, saved.left, saved.top, saved.right - saved.left,
 -                     saved.bottom - saved.top, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_SHOWWINDOW);
 -        full = 0;
-+        SetWindowPos(h, NULL, s_fb_saved.left, s_fb_saved.top, s_fb_saved.right - s_fb_saved.left,
-+                     s_fb_saved.bottom - s_fb_saved.top, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_SHOWWINDOW);
++        SetWindowPos(h, HWND_NOTOPMOST, s_fb_saved.left, s_fb_saved.top, s_fb_saved.right - s_fb_saved.left,
++                     s_fb_saved.bottom - s_fb_saved.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
 +        s_fb_full = 0;
      }
  }
  
-@@ -281,6 +354,16 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
+@@ -275,12 +382,25 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
+      * (bit 29) for Enter; neither reaches the key table. */
+     if ((m == WM_SYSKEYDOWN && w == VK_RETURN && (l & (1 << 29)) && !(l & (1 << 30)))
+         || (m == WM_KEYDOWN && w == VK_F11 && !(l & (1 << 30)))) {
+-        fb_toggle_fullscreen(h);
++        xbox_FramebufferWindowSetMode(s_fb_mode ? 0 : s_fb_last_full);
+         return 0;
+     }
      if (m == WM_SYSKEYDOWN && w == VK_RETURN)
          return 0;                       /* auto-repeat of Alt+Enter */
      switch (m) {
++    case WM_FB_MODE:
++        fb_apply_mode(h);
++        return 0;
 +    case WM_FB_RESIZE: {
 +        RECT r;
 +        fb_place((int)w, (int)l, &r);
@@ -4184,7 +4320,7 @@ index cee70c0..db9d5cd 100644
      case WM_CLOSE:
      case WM_DESTROY:
          /* Closing the window ends the run. Only stopping this thread left
-@@ -530,6 +613,15 @@ static DWORD WINAPI fb_thread(LPVOID unused)
+@@ -530,6 +650,15 @@ static DWORD WINAPI fb_thread(LPVOID unused)
                                 && r.bottom - r.top <= work.bottom - work.top))
                  break;
          }
@@ -4200,15 +4336,23 @@ index cee70c0..db9d5cd 100644
          hwnd = CreateWindowExA(0, "XboxRecompFramebuffer", "Xbox Recomp - Framebuffer",
                                 WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                                 work.left + ((work.right - work.left) - (r.right - r.left)) / 2,
-@@ -542,6 +634,7 @@ static DWORD WINAPI fb_thread(LPVOID unused)
+@@ -542,10 +671,13 @@ static DWORD WINAPI fb_thread(LPVOID unused)
          return 0;
      }
      hdc = GetDC(hwnd);
 +    s_fb_hwnd = hwnd;
      {
          const char *fs = getenv("RECOMP_FULLSCREEN");
-         if (fs && *fs && *fs != '0')
-@@ -572,7 +665,9 @@ static DWORD WINAPI fb_thread(LPVOID unused)
+-        if (fs && *fs && *fs != '0')
+-            fb_toggle_fullscreen(hwnd);
++        if (fs && *fs && *fs != '0') {
++            xbox_FramebufferWindowSetMode(*fs == '2' ? 2 : 1);
++            fb_apply_mode(hwnd);
++        }
+     }
+ 
+     memset(&bi, 0, sizeof(bi));
+@@ -572,7 +704,9 @@ static DWORD WINAPI fb_thread(LPVOID unused)
              TranslateMessage(&msg);
              DispatchMessageA(&msg);
          }
@@ -4220,19 +4364,22 @@ index cee70c0..db9d5cd 100644
               * the dump path and GDI see one consistent image even if the
               * next flip lands mid-blit. */
 diff --git a/src/video/fb_present_sdl.c b/src/video/fb_present_sdl.c
-index b9b8c3e..206638f 100644
+index b9b8c3e..8b72a3a 100644
 --- a/src/video/fb_present_sdl.c
 +++ b/src/video/fb_present_sdl.c
-@@ -97,6 +97,8 @@ void xbox_FramebufferWindowSet(uint32_t fb_va, uint32_t pitch)
+@@ -97,6 +97,11 @@ void xbox_FramebufferWindowSet(uint32_t fb_va, uint32_t pitch)
  /* ponytail: the SDL window shows the surface unscaled; 2x2 anti-aliased
   * surfaces (#162) come through at twice the height until it honours this. */
  void xbox_FramebufferWindowSetAA(uint32_t sy) { (void)sy; }
 +void xbox_FramebufferWindowSetField(int field) { (void)field; }
 +void xbox_FramebufferWindowResize(int w, int h) { (void)w; (void)h; }
++int xbox_FramebufferWindowMode(void) { return 0; }
++void xbox_FramebufferWindowSetMode(int mode) { (void)mode; }
++void xbox_FramebufferWindowExclusive(int on) { (void)on; }
  
  /* The window is opened by xbox_HostWindowMain, on the main thread. */
  void xbox_FramebufferWindowStart(void) {}
-@@ -463,4 +465,8 @@ int xbox_HostWindowMain(int (*guest_main)(void))
+@@ -463,4 +468,8 @@ int xbox_HostWindowMain(int (*guest_main)(void))
      return s_guest_rc;
  }
  
@@ -4242,15 +4389,19 @@ index b9b8c3e..206638f 100644
 +
  #endif /* !_WIN32 */
 diff --git a/src/video/video_player.h b/src/video/video_player.h
-index a5b912c..cb91171 100644
+index a5b912c..41a834b 100644
 --- a/src/video/video_player.h
 +++ b/src/video/video_player.h
-@@ -62,6 +62,8 @@ void xbox_FramebufferWindowStart(void);
+@@ -62,6 +62,12 @@ void xbox_FramebufferWindowStart(void);
  void xbox_FramebufferWindowSet(uint32_t fb_va, uint32_t pitch);
  /* Rows per displayed row: 2 for a 2x2 anti-aliased surface, else 1. */
  void xbox_FramebufferWindowSetAA(uint32_t sy);
 +void xbox_FramebufferWindowSetField(int field);
 +void xbox_FramebufferWindowResize(int w, int h);
++/* 0 a window, 1 borderless fullscreen, 2 exclusive fullscreen. */
++int xbox_FramebufferWindowMode(void);
++void xbox_FramebufferWindowSetMode(int mode);
++void xbox_FramebufferWindowExclusive(int on);      /* the renderer's side of 2 */
  int  xbox_FramebufferDumpBmp(const char *path);
  /* Title bar: "<XBE title> | FPS: n | draws: n". The name is the certificate's
   * UTF-16 title (40 chars max); the stats come from each flip. */

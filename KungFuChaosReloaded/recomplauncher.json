@@ -70,14 +70,15 @@
       "defaults": { "icons": "auto" }
     },
     {
-      "id": "fullscreen",
-      "label": "Full screen",
-      "help": "Fill the screen instead of playing in a window.",
+      "id": "display",
+      "label": "Display",
+      "help": "Borderless fills the screen and lets you switch programs quickly. Full screen has the display to itself.",
       "choices": [
-        { "label": "Off", "set": { "fullscreen": "0" } },
-        { "label": "On", "set": { "fullscreen": "1" } }
+        { "label": "Windowed", "set": { "display": "windowed" } },
+        { "label": "Borderless", "set": { "display": "borderless" } },
+        { "label": "Full screen", "set": { "display": "fullscreen" } }
       ],
-      "defaults": { "fullscreen": "0" }
+      "defaults": { "display": "windowed" }
     }
   ],
   "saves": ["{data}/saves"],

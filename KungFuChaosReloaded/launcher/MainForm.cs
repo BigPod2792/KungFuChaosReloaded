@@ -70,7 +70,8 @@ namespace KfcLauncher
             i.EnvironmentVariables["RECOMP_KERNEL_LOG_BUDGET"] = "0";
             i.EnvironmentVariables["RECOMP_SHADER_CACHE"] = Paths.Shaders;
             i.EnvironmentVariables["RECOMP_SAVE_DIR"] = Paths.Saves;
-            if (Ini.Get("fullscreen") == "1" || Environment.GetEnvironmentVariable("RECOMPLAUNCHER_MODE") == "bigpicture")
+            // The game reads the display setting itself; Big Picture never gets a window.
+            if (MainForm.Display() != "fullscreen" && Environment.GetEnvironmentVariable("RECOMPLAUNCHER_MODE") == "bigpicture")
                 i.EnvironmentVariables["RECOMP_FULLSCREEN"] = "1";
             Process p = new Process();
             p.StartInfo = i;
@@ -95,8 +96,11 @@ namespace KfcLauncher
         readonly Label status = new Label(), step = new Label();
         readonly GlowButton main = new GlowButton(true), second = new GlowButton(false);
         readonly Bar bar = new Bar();
-        readonly ComboBox res = new GlowCombo(), shape = new GlowCombo(), icons = new GlowCombo();
-        readonly CheckBox full = new CheckBox();
+        readonly ComboBox res = new GlowCombo(), shape = new GlowCombo(), icons = new GlowCombo(), display = new GlowCombo();
+        static readonly string[] Displays = { "windowed", "borderless", "fullscreen" };
+
+        // "fullscreen=1" is how v0.1.0 kept it.
+        internal static string Display() { return (Ini.Get("display") ?? (Ini.Get("fullscreen") == "1" ? "borderless" : "windowed")).ToLowerInvariant(); }
         readonly Panel options = new Panel();
         Setup setup;
         bool closing, loading;
@@ -241,7 +245,7 @@ namespace KfcLauncher
             PictureBox logo = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Transparent, AccessibleName = "BigPod Recomps" };
             using (Stream p = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png")) logo.Image = new Bitmap(p);
             Place(logo, 330, 14, 212, 125);
-            foreach (Control c in new Control[] { status, step, options, full }) c.BackColor = Color.Transparent;
+            foreach (Control c in new Control[] { status, step, options }) c.BackColor = Color.Transparent;
             Place(status, 32, 150, 496, 66);
             Place(options, 32, 220, 496, 150);
             Place(step, 32, 238, 496, 24); step.ForeColor = Quiet;
@@ -250,8 +254,7 @@ namespace KfcLauncher
             Row("Resolution", res, 0, new object[] { "480p (original)", "1080p", "1440p", "4K" });
             Row("Aspect ratio", shape, 38, new object[] { "Automatic", "4:3 (original)", "16:9", "16:10" });
             Row("Button icons", icons, 76, new object[] { "Automatic", "PlayStation 5", "Modern Xbox", "Original Xbox" });
-            full.Text = "Full screen"; Place(full, 150, 116, 300, 28); full.FlatStyle = FlatStyle.Standard;
-            options.Controls.Add(full);
+            Row("Display", display, 114, new object[] { "Windowed", "Borderless", "Full screen" });
 
             Place(main, 32, 398, 340, 52);
             Place(second, 388, 398, 140, 52);
@@ -261,7 +264,7 @@ namespace KfcLauncher
             res.SelectedIndexChanged += delegate { if (!loading) Ini.Set("resolution", new[] { "480p", "1080p", "1440p", "4K" }[res.SelectedIndex]); };
             shape.SelectedIndexChanged += delegate { if (!loading) Ini.Set("shape", new[] { null, "4:3", "16:9", "16:10" }[shape.SelectedIndex]); };
             icons.SelectedIndexChanged += delegate { if (!loading) Ini.Set("icons", new[] { null, "ps5", "xbox", "original" }[icons.SelectedIndex]); };
-            full.CheckedChanged += delegate { if (!loading) Ini.Set("fullscreen", full.Checked ? "1" : null); };
+            display.SelectedIndexChanged += delegate { if (!loading) { Ini.Set("display", Displays[display.SelectedIndex]); Ini.Set("fullscreen", null); } };
             main.Click += delegate { MainClick(); };
             second.Click += delegate { if (setup != null) { second.Enabled = false; setup.Cancel(); } else OpenFolder(); };
             DragEnter += (s, e) => { if (setup == null && !Paths.FilesCopied && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
@@ -315,7 +318,7 @@ namespace KfcLauncher
                 res.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { "480p", "1080p", "1440p", "4k" }, (Ini.Get("resolution") ?? "1080p").ToLowerInvariant()));
                 shape.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { "", "4:3", "16:9", "16:10" }, Ini.Get("shape") ?? ""));
                 icons.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { "auto", "ps5", "xbox", "original" }, (Ini.Get("icons") ?? "auto").ToLowerInvariant()));
-                full.Checked = Ini.Get("fullscreen") == "1";
+                display.SelectedIndex = Math.Max(0, Array.IndexOf(Displays, Display()));
                 loading = false;
             }
             else if (Paths.FilesCopied)
