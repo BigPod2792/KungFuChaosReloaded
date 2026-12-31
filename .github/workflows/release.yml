@@ -1,10 +1,10 @@
-# Builds the Kung Fu Chaos release for every tag like kungfuchaos-v1.2.3. The game itself is
+# Builds the Kung Fu Chaos release for every tag like v1.2.3. The game itself is
 # never built here: that needs the player's disc and happens on the player's PC.
 name: Kung Fu Chaos release
 
 on:
   push:
-    tags: ["kungfuchaos-v*"]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -13,9 +13,6 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: KungFuChaosReloaded
     steps:
       - uses: actions/checkout@v4
       - name: Fetch and patch the toolkit
@@ -24,17 +21,17 @@ jobs:
       - name: Package
         shell: powershell
         run: |
-          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME -replace '^kungfuchaos-v', '' } else { '0.0.0' }
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME -replace '^v', '' } else { '0.0.0' }
           .\package.ps1 -Version $v -Toolkit "$env:RUNNER_TEMP\xboxrecomp" -Zip
       - uses: actions/upload-artifact@v4
         with:
           name: release
-          path: KungFuChaosReloaded/dist/*.zip
+          path: dist/*.zip
       - name: Publish
         if: github.ref_type == 'tag'
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME (Get-Item dist\*.zip).FullName --title "Kung Fu Chaos Reloaded $($env:GITHUB_REF_NAME -replace '^kungfuchaos-','')" --notes-file release-notes.md
+          gh release create $env:GITHUB_REF_NAME (Get-Item dist\*.zip).FullName --title "Kung Fu Chaos Reloaded $env:GITHUB_REF_NAME" --notes-file release-notes.md
           if ($LASTEXITCODE) { exit 1 }
