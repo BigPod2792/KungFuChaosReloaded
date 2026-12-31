@@ -580,10 +580,10 @@ index 0000000..444c061
 +#endif
 diff --git a/src/kernel/nv2a_gpu_d3d11.c b/src/kernel/nv2a_gpu_d3d11.c
 new file mode 100644
-index 0000000..32a224a
+index 0000000..5a81228
 --- /dev/null
 +++ b/src/kernel/nv2a_gpu_d3d11.c
-@@ -0,0 +1,2565 @@
+@@ -0,0 +1,2577 @@
 +/**
 + * Direct3D 11 renderer for the pushbuffer executor (nv2a_gpu.h). RECOMP_GPU=1.
 + *
@@ -1492,6 +1492,8 @@ index 0000000..32a224a
 +    free(px);
 +}
 +
++static int s_drew;                      /* something was drawn since the last flip */
++
 +/* Has the CPU written this surface since it was last in step? Once a frame. */
 +static void rt_check(Rt *r)
 +{
@@ -2346,6 +2348,7 @@ index 0000000..32a224a
 +    D3D11_VIEWPORT vp;
 +    D3D11_RECT sc;
 +
++    s_drew = 1;
 +    if (s_failed || !(rt = rt_target(&d->target)))
 +        return;
 +    s_stat.draws++;
@@ -2959,6 +2962,15 @@ index 0000000..32a224a
 +    double t0 = now_ms();
 +
 +    s_frame++;
++    /* A flip with nothing drawn: a title that decodes its videos straight into the back
++     * buffer (Bink does). Those frames are in guest memory only. */
++    if (!s_drew && !s_failed) {
++        if (!r)
++            r = rt_get(addr, 640, 480, 2560, 4, 0);
++        if (r && !r->swz)
++            rt_check(r);
++    }
++    s_drew = 0;
 +    if (!r)
 +        return;
 +    if (!r->swz && !s_both && !s_big)
