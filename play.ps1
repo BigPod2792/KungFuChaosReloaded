@@ -12,7 +12,7 @@ $settings = @{
     RECOMP_TITLE_KEVENTS = '1'; RECOMP_AC97_READY = '1'
     # Give freed memory back: without it every video and arena leaks textures until a load fails and the game crashes.
     RECOMP_HEAP_RECLAIM = '1'
-    RECOMP_USB = '1'; RECOMP_KEYBOARD = '1'
+    RECOMP_USB = '1'; RECOMP_USB_PADS = 'auto'; RECOMP_KEYBOARD = '1'
     RECOMP_FB_WINDOW = '1'; RECOMP_WINDOW_SCALE = '2'
     # Hold frames to the console's 60 Hz: the game hangs at a load if flips outrun the display.
     RECOMP_FLIP_PACING = '1'

@@ -21,6 +21,8 @@ New-Item -ItemType Directory -Force "$to\port\src", "$to\toolkit\tools", "$to\to
 Copy-Item "$proj\recomplauncher.json" $to
 Copy-Item "$proj\CMakeLists.txt", "$proj\seeds.json" "$to\port"
 Copy-Item "$proj\src\*.c", "$proj\src\*.h" "$to\port\src"
+New-Item -ItemType Directory "$to\port\art" | Out-Null
+Copy-Item "$proj\art\pads" "$to\port\art" -Recurse
 Copy-Item "$Toolkit\templates\runtime\*" "$to\toolkit\templates\runtime"     # the recompiler puts recomp_types.h beside its output
 foreach ($d in 'src', 'include', 'cmake', 'LICENSES') { Copy-Item "$Toolkit\$d" "$to\toolkit" -Recurse }
 Copy-Item "$Toolkit\CMakeLists.txt", "$Toolkit\LICENSE", "$Toolkit\NOTICE", "$Toolkit\CONTRIBUTORS.md" "$to\toolkit"
@@ -33,12 +35,13 @@ foreach ($n in 'README.md', 'LICENSE', 'THIRD-PARTY.md') { if (Test-Path "$proj\
 
 # The build tools, so that setup downloads nothing. The launcher knows where they come from
 # and their checksums; parts that a build never touches stay out.
-if (-not (Test-Path "$to\tools\llvm\bin\clang.exe")) {
+if (-not (Test-Path "$to\tools\llvm\bin\clang.exe") -or -not (Test-Path "$to\tools\sdl2\lib\x64\SDL2.lib")) {
     $f = Start-Process "$to\Kung Fu Chaos Launcher.exe" '--fetch-tools' -PassThru; $null = $f.Handle; $f.WaitForExit()
     if ($f.ExitCode) { throw 'the build tools could not be fetched' }
 }
 $unused = 'llvm\aarch64-w64-mingw32', 'llvm\armv7-w64-mingw32', 'llvm\i686-w64-mingw32', 'llvm\python', 'llvm\include\c++',
-    'cmake\man', 'cmake\bin\cmake-gui.exe', 'cmake\bin\ctest.exe', 'cmake\bin\cpack.exe'
+    'cmake\man', 'cmake\bin\cmake-gui.exe', 'cmake\bin\ctest.exe', 'cmake\bin\cpack.exe',
+    'sdl2\lib\x86', 'sdl2\lib\x64\SDL2.pdb', 'sdl2\lib\x64\SDL2test.lib', 'sdl2\docs'
 foreach ($n in $unused) { if (Test-Path "$to\tools\$n") { Remove-Item "$to\tools\$n" -Recurse -Force -Confirm:$false } }
 Get-ChildItem "$to\tools\llvm\bin" -File | Where-Object { $_.Name -match 'lldb|clangd|clang-tidy|clang-format|libpython' } | Remove-Item -Force -Confirm:$false
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'

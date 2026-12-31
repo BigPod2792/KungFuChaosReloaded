@@ -289,11 +289,24 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
 
 /* ── WinMain ───────────────────────────────────────────────── */
 
+/* Windows 11 goes back to a 15.6 ms tick for a program whose window is covered or
+ * minimised, whatever it asked for. The USB, sound and frame clocks all need the 1 ms
+ * one, so say that this program means it. Older versions have no such call or flag. */
+static void keep_timers_exact(void)
+{
+    struct { ULONG version, control, state; } t = { 1, 1u | 4u, 0 };  /* speed, timers: not throttled */
+    typedef BOOL (WINAPI *set_fn)(HANDLE, int, LPVOID, DWORD);
+    set_fn set = (set_fn)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetProcessInformation");
+    if (set)
+        set(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &t, sizeof t);
+}
+
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                    LPSTR lpCmdLine, int nCmdShow)
 {
     /* One window pixel is one screen pixel, whatever the desktop scale. */
     SetProcessDPIAware();
+    keep_timers_exact();
     {
         extern void options_menu_init(void);
         options_menu_init();        /* the resolution, before anything reads it */

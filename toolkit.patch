@@ -1,3 +1,335 @@
+diff --git a/src/input/CMakeLists.txt b/src/input/CMakeLists.txt
+index ae6228d..2df72c5 100644
+--- a/src/input/CMakeLists.txt
++++ b/src/input/CMakeLists.txt
+@@ -23,6 +23,15 @@ if(WIN32)
+     # MSVC keeps the plain name. tests/input_xinput_imports checks the result.
+     target_link_libraries(xbox_input PUBLIC platform
+         $<IF:$<BOOL:${MINGW}>,xinput1_4,xinput>)
++    # Pads that XInput does not know (PlayStation) come through SDL2, from the
++    # folder of SDL's own "devel VC" package; its import library suits every
++    # compiler. The executable then needs SDL2.dll beside it.
++    set(XBOXRECOMP_SDL2_DIR "" CACHE PATH "Unpacked SDL2-devel-*-VC package (empty: XInput only)")
++    if(XBOXRECOMP_SDL2_DIR)
++        target_compile_definitions(xbox_input PUBLIC XBOX_INPUT_SDL PRIVATE SDL_MAIN_HANDLED)
++        target_include_directories(xbox_input PRIVATE "${XBOXRECOMP_SDL2_DIR}/include")
++        target_link_libraries(xbox_input PUBLIC "${XBOXRECOMP_SDL2_DIR}/lib/x64/SDL2.lib")
++    endif()
+ else()
+     find_package(SDL2 REQUIRED)
+     # The SDL window's key and focus events into that table.
+diff --git a/src/input/xinput_device.c b/src/input/xinput_device.c
+index 5175387..03fde4a 100644
+--- a/src/input/xinput_device.c
++++ b/src/input/xinput_device.c
+@@ -6,8 +6,10 @@
+  * (analog buttons as bytes, separate trigger channels) and the host
+  * (digital face buttons, trigger axes).
+  *
+- *   _WIN32 -> Windows XInput
++ *   _WIN32 -> Windows XInput, or SDL2 when built with XBOX_INPUT_SDL
+  *   POSIX  -> SDL2 GameController
++ *
++ * White is the left shoulder button and Black the right one.
+  */
+ 
+ #include "xinput_xbox.h"
+@@ -49,7 +51,7 @@ static void keyboard_merge(XBOX_INPUT_STATE *pState)
+ }
+ 
+ /* ======================================================================== */
+-#if defined(_WIN32)
++#if defined(_WIN32) && !defined(XBOX_INPUT_SDL)
+ /* ====================  XInput backend  ================================== */
+ /* ======================================================================== */
+ 
+@@ -111,9 +113,9 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+         (xi_state.Gamepad.wButtons & XINPUT_GAMEPAD_X) ? 255 : 0;
+     pState->Gamepad.bAnalogButtons[XBOX_BUTTON_Y] =
+         (xi_state.Gamepad.wButtons & XINPUT_GAMEPAD_Y) ? 255 : 0;
+-    pState->Gamepad.bAnalogButtons[XBOX_BUTTON_BLACK] =
+-        (xi_state.Gamepad.wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER) ? 255 : 0;
+     pState->Gamepad.bAnalogButtons[XBOX_BUTTON_WHITE] =
++        (xi_state.Gamepad.wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER) ? 255 : 0;
++    pState->Gamepad.bAnalogButtons[XBOX_BUTTON_BLACK] =
+         (xi_state.Gamepad.wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER) ? 255 : 0;
+     pState->Gamepad.bAnalogButtons[XBOX_BUTTON_LTRIGGER] = xi_state.Gamepad.bLeftTrigger;
+     pState->Gamepad.bAnalogButtons[XBOX_BUTTON_RTRIGGER] = xi_state.Gamepad.bRightTrigger;
+@@ -170,12 +172,22 @@ DWORD xbox_InputGetCapabilities(DWORD dwPort, DWORD dwFlags, XBOX_INPUT_CAPABILI
+     return ERROR_SUCCESS;
+ }
+ 
++int xbox_InputPadStyle(DWORD dwPort)
++{
++    XINPUT_STATE state;
++
++    if (dwPort >= XBOX_MAX_CONTROLLERS || XInputGetState(dwPort, &state) != ERROR_SUCCESS)
++        return XBOX_PAD_NONE;
++    return XBOX_PAD_XBOX;
++}
++
+ /* ======================================================================== */
+-#else /* !_WIN32 */
++#else /* !_WIN32 || XBOX_INPUT_SDL */
+ /* ====================  SDL2 GameController backend  ===================== */
+ /* ======================================================================== */
+ 
+ #include <SDL.h>
++#include <stdio.h>
+ 
+ static SDL_GameController *g_pads[XBOX_MAX_CONTROLLERS];
+ static BOOL  g_controller_connected[XBOX_MAX_CONTROLLERS];
+@@ -192,8 +204,94 @@ void xbox_InputSetMainPump(int on)
+     SDL_AtomicSet(&g_main_pump, on);
+ }
+ 
++/* RECOMP_PAD_FAKE=ps5|ps4|xbox: an SDL virtual pad with that pad's identity,
++ * worked by the keyboard, for testing without the hardware. Everything from
++ * SDL's own detection onwards is the real path; other pads are ignored. */
++static int g_fake;
++
++static int SDLCALL fake_rumble(void *user, Uint16 low, Uint16 high)
++{
++    static Uint16 l, h;
++    (void)user;
++    if (low != l || high != h)
++        fprintf(stderr, "  [PAD] rumble %u %u\n", low, high);
++    l = low; h = high;
++    return 0;
++}
++
++static void fake_attach(void)
++{
++    const char *what = getenv("RECOMP_PAD_FAKE");
++    SDL_VirtualJoystickDesc d;
++
++    if (!what || !*what)
++        return;
++    SDL_zero(d);
++    d.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
++    d.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
++    d.naxes = SDL_CONTROLLER_AXIS_MAX;
++    d.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
++    d.vendor_id = 0x054C;
++    d.Rumble = fake_rumble;
++    if (!strcmp(what, "ps5"))      { d.product_id = 0x0CE6; d.name = "DualSense Wireless Controller"; }
++    else if (!strcmp(what, "ps4")) { d.product_id = 0x09CC; d.name = "Wireless Controller"; }
++    else { d.vendor_id = 0x045E; d.product_id = 0x0B12; d.name = "Xbox Series X Controller"; }
++    g_fake = SDL_JoystickAttachVirtualEx(&d) >= 0;
++    if (!g_fake)
++        fprintf(stderr, "  [PAD] no virtual pad: %s\n", SDL_GetError());
++}
++
++/* The keyboard's state into the virtual pad's own buttons and axes. */
++static void fake_feed(SDL_GameController *c)
++{
++    static const struct { WORD xbox; Uint8 sdl; } digital[] = {
++        { XBOX_GAMEPAD_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_UP }, { XBOX_GAMEPAD_DPAD_DOWN, SDL_CONTROLLER_BUTTON_DPAD_DOWN },
++        { XBOX_GAMEPAD_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_LEFT }, { XBOX_GAMEPAD_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT },
++        { XBOX_GAMEPAD_START, SDL_CONTROLLER_BUTTON_START }, { XBOX_GAMEPAD_BACK, SDL_CONTROLLER_BUTTON_BACK },
++        { XBOX_GAMEPAD_LEFT_THUMB, SDL_CONTROLLER_BUTTON_LEFTSTICK }, { XBOX_GAMEPAD_RIGHT_THUMB, SDL_CONTROLLER_BUTTON_RIGHTSTICK },
++    };
++    static const struct { int xbox; Uint8 sdl; } face[] = {
++        { XBOX_BUTTON_A, SDL_CONTROLLER_BUTTON_A }, { XBOX_BUTTON_B, SDL_CONTROLLER_BUTTON_B },
++        { XBOX_BUTTON_X, SDL_CONTROLLER_BUTTON_X }, { XBOX_BUTTON_Y, SDL_CONTROLLER_BUTTON_Y },
++        { XBOX_BUTTON_WHITE, SDL_CONTROLLER_BUTTON_LEFTSHOULDER }, { XBOX_BUTTON_BLACK, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER },
++    };
++    SDL_Joystick *j = SDL_GameControllerGetJoystick(c);
++    XBOX_INPUT_STATE k;
++    size_t i;
++
++    memset(&k, 0, sizeof k);
++    xbox_InputKeyboardPoll(&k);
++    for (i = 0; i < SDL_arraysize(digital); i++)
++        SDL_JoystickSetVirtualButton(j, digital[i].sdl, (k.Gamepad.wButtons & digital[i].xbox) != 0);
++    for (i = 0; i < SDL_arraysize(face); i++)
++        SDL_JoystickSetVirtualButton(j, face[i].sdl, k.Gamepad.bAnalogButtons[face[i].xbox] != 0);
++    SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_LEFTX, k.Gamepad.sThumbLX);
++    SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_LEFTY, (Sint16)(-1 - k.Gamepad.sThumbLY));
++    SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_RIGHTX, k.Gamepad.sThumbRX);
++    SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_RIGHTY, (Sint16)(-1 - k.Gamepad.sThumbRY));
++    SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_TRIGGERLEFT, (Sint16)(k.Gamepad.bAnalogButtons[XBOX_BUTTON_LTRIGGER] * 257 - 32768));
++    SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, (Sint16)(k.Gamepad.bAnalogButtons[XBOX_BUTTON_RTRIGGER] * 257 - 32768));
++    SDL_GameControllerUpdate();
++}
++
++static void init_once(void)
++{
++    static SDL_atomic_t state;      /* 0 not yet, 1 under way, 2 done */
++
++    if (SDL_AtomicGet(&state) == 2)
++        return;
++    if (!SDL_AtomicCAS(&state, 0, 1)) {
++        while (SDL_AtomicGet(&state) != 2)
++            SDL_Delay(1);
++        return;
++    }
++    xbox_InputInit();
++    SDL_AtomicSet(&state, 2);
++}
++
+ static void update_controllers(void)
+ {
++    init_once();
+     if (!SDL_AtomicGet(&g_main_pump))
+         SDL_GameControllerUpdate();
+ }
+@@ -210,6 +308,23 @@ static int controller_is_open_locked(SDL_JoystickID instance_id)
+     return 0;
+ }
+ 
++static int pad_style(SDL_GameController *c)
++{
++    switch (SDL_GameControllerGetType(c)) {
++    case SDL_CONTROLLER_TYPE_PS3:
++    case SDL_CONTROLLER_TYPE_PS4: return XBOX_PAD_PS4;
++    case SDL_CONTROLLER_TYPE_PS5: return XBOX_PAD_PS5;
++    default: break;
++    }
++    /* The first Xbox's own pads, when a driver shows them as what they are. */
++    if (SDL_GameControllerGetVendor(c) == 0x045E)
++        switch (SDL_GameControllerGetProduct(c)) {
++        case 0x0202: case 0x0285: case 0x0287: case 0x0288: case 0x0289: return XBOX_PAD_ORIGINAL;
++        default: break;
++        }
++    return XBOX_PAD_XBOX;
++}
++
+ static void refresh_controllers_locked(void)
+ {
+     int count;
+@@ -230,6 +345,8 @@ static void refresh_controllers_locked(void)
+ 
+         if (!SDL_IsGameController(i))
+             continue;
++        if (g_fake && !SDL_JoystickIsVirtual(i))
++            continue;
+         instance_id = SDL_JoystickGetDeviceInstanceID(i);
+         if (instance_id < 0 || controller_is_open_locked(instance_id))
+             continue;
+@@ -242,6 +359,11 @@ static void refresh_controllers_locked(void)
+         if (controller) {
+             g_pads[slot] = controller;
+             g_controller_connected[slot] = TRUE;
++            fprintf(stderr, "  [PAD] player %d: %s (%04X:%04X, style %d)\n", slot + 1,
++                    SDL_GameControllerName(controller) ? SDL_GameControllerName(controller) : "?",
++                    SDL_GameControllerGetVendor(controller), SDL_GameControllerGetProduct(controller),
++                    pad_style(controller));
++            fflush(stderr);
+         }
+     }
+ }
+@@ -283,8 +405,20 @@ void xbox_InputInit(void)
+     /* Keep the default SIGINT/SIGTERM: SDL would turn them into an SDL_QUIT
+      * that nothing reads without a window, and Ctrl-C would stop working. */
+     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+-    if (!SDL_WasInit(SDL_INIT_GAMECONTROLLER))
+-        SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
++#ifdef _WIN32
++    /* There is no SDL window here: SDL watches for pads on a thread of its own,
++     * and reads them whichever window is in front, as XInput does. */
++    SDL_SetMainReady();
++    SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "1");
++    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
++    SDL_SetHint("SDL_JOYSTICK_WGI", "0");
++#endif
++    /* Rumble over Bluetooth too. */
++    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE, "1");
++    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
++    if (!SDL_WasInit(SDL_INIT_GAMECONTROLLER) && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0)
++        fprintf(stderr, "  [PAD] SDL: %s\n", SDL_GetError());
++    fake_attach();
+     SDL_LockJoysticks();
+     refresh_controllers_locked();
+     SDL_UnlockJoysticks();
+@@ -300,10 +434,21 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+     SDL_GameController *c = controller_for_port_locked(dwPort);
+     if (!c) {
+         SDL_UnlockJoysticks();
+-        if (dwPort == 0 && xbox_InputKeyboardPoll(pState))
+-            return ERROR_SUCCESS;
++        if (dwPort == 0) {
++            int kb;
++            memset(pState, 0, sizeof *pState);
++            kb = xbox_InputKeyboardPoll(pState);
++#ifdef _WIN32
++            mkb_merge(dwPort, pState);
++            kb |= mkb_enabled();
++#endif
++            if (kb)
++                return ERROR_SUCCESS;
++        }
+         return ERROR_DEVICE_NOT_CONNECTED;
+     }
++    if (g_fake)
++        fake_feed(c);
+ 
+     memset(pState, 0, sizeof(XBOX_INPUT_STATE));
+     pState->dwPacketNumber = ++g_packet[dwPort];
+@@ -327,9 +472,9 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+         SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_X) ? 255 : 0;
+     pState->Gamepad.bAnalogButtons[XBOX_BUTTON_Y] =
+         SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_Y) ? 255 : 0;
+-    pState->Gamepad.bAnalogButtons[XBOX_BUTTON_BLACK] =
+-        SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_LEFTSHOULDER) ? 255 : 0;
+     pState->Gamepad.bAnalogButtons[XBOX_BUTTON_WHITE] =
++        SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_LEFTSHOULDER) ? 255 : 0;
++    pState->Gamepad.bAnalogButtons[XBOX_BUTTON_BLACK] =
+         SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) ? 255 : 0;
+ 
+     /* SDL trigger axes are 0..32767 -> Xbox analog button 0..255 */
+@@ -348,8 +493,12 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+         (SHORT)(-1 - SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTY));
+     SDL_UnlockJoysticks();
+ 
+-    if (dwPort == 0)
++    if (dwPort == 0 && !g_fake)
+         keyboard_merge(pState);
++#ifdef _WIN32
++    if (dwPort == 0)
++        mkb_merge(dwPort, pState);
++#endif
+     return ERROR_SUCCESS;
+ }
+ 
+@@ -408,4 +557,19 @@ DWORD xbox_InputGetCapabilities(DWORD dwPort, DWORD dwFlags, XBOX_INPUT_CAPABILI
+     return ERROR_SUCCESS;
+ }
+ 
+-#endif /* _WIN32 */
++int xbox_InputPadStyle(DWORD dwPort)
++{
++    SDL_GameController *c;
++    int style;
++
++    if (dwPort >= XBOX_MAX_CONTROLLERS)
++        return XBOX_PAD_NONE;
++    update_controllers();
++    SDL_LockJoysticks();
++    c = controller_for_port_locked(dwPort);
++    style = c ? pad_style(c) : XBOX_PAD_NONE;
++    SDL_UnlockJoysticks();
++    return style;
++}
++
++#endif /* _WIN32 && !XBOX_INPUT_SDL */
+diff --git a/src/input/xinput_xbox.h b/src/input/xinput_xbox.h
+index 260fa3f..9f2d744 100644
+--- a/src/input/xinput_xbox.h
++++ b/src/input/xinput_xbox.h
+@@ -109,7 +109,11 @@ BOOL xbox_InputIsConnected(DWORD dwPort);
+  */
+ DWORD xbox_InputGetCapabilities(DWORD dwPort, DWORD dwFlags, XBOX_INPUT_CAPABILITIES *pCaps);
+ 
+-#if !defined(_WIN32)
++/* What kind of pad is in a port, for a title that shows its buttons. */
++enum { XBOX_PAD_NONE, XBOX_PAD_XBOX, XBOX_PAD_PS4, XBOX_PAD_PS5, XBOX_PAD_ORIGINAL };
++int xbox_InputPadStyle(DWORD dwPort);
++
++#if !defined(_WIN32) || defined(XBOX_INPUT_SDL)
+ /* The POSIX SDL presenter owns event pumping while its main-thread window is
+  * active, and keeps SDL alive at shutdown while controller handles are open. */
+ void xbox_InputSetMainPump(int on);
 diff --git a/src/kernel/CMakeLists.txt b/src/kernel/CMakeLists.txt
 index 84634eb..4e6ac49 100644
 --- a/src/kernel/CMakeLists.txt
@@ -104,10 +436,10 @@ index 8abfc5f..8800e22 100644
  /* One pixel. Colours are r,g,b,a in [0,1]; `fog` is (fog colour, factor).
 diff --git a/src/kernel/nv2a_gpu.h b/src/kernel/nv2a_gpu.h
 new file mode 100644
-index 0000000..e696613
+index 0000000..444c061
 --- /dev/null
 +++ b/src/kernel/nv2a_gpu.h
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,120 @@
 +/*
 + * GPU renderer hook for the pushbuffer executor.
 + *
@@ -220,13 +552,20 @@ index 0000000..e696613
 + * Returns 1 when it registered itself. */
 +int nv2a_gpu_d3d11_init(void);
 +
++/* A title may show another picture in place of one of its textures (button icons
++ * for the host's pad). Asked on the renderer's thread, with a checksum of the
++ * texture's bytes: 0 for no, or a number that changes when the answer does. With
++ * argb not NULL it also gives the picture, size x size, 0xAARRGGBB, from malloc. */
++typedef int (*Nv2aGpuTexSwap)(uint64_t hash, uint32_t w, uint32_t h, uint32_t **argb, uint32_t *size);
++void nv2a_gpu_set_tex_swap(Nv2aGpuTexSwap fn);
++
 +#endif
 diff --git a/src/kernel/nv2a_gpu_d3d11.c b/src/kernel/nv2a_gpu_d3d11.c
 new file mode 100644
-index 0000000..7a28b2b
+index 0000000..ec53623
 --- /dev/null
 +++ b/src/kernel/nv2a_gpu_d3d11.c
-@@ -0,0 +1,2465 @@
+@@ -0,0 +1,2503 @@
 +/**
 + * Direct3D 11 renderer for the pushbuffer executor (nv2a_gpu.h). RECOMP_GPU=1.
 + *
@@ -1346,6 +1685,7 @@ index 0000000..7a28b2b
 +    uint64_t hash;
 +    ID3D11ShaderResourceView *srv;
 +    uint32_t checked, used;
++    int swap;                           /* the title's picture shown instead, or 0 */
 +} Tex;
 +#define MAX_TEX 1024
 +static Tex s_tex[MAX_TEX];
@@ -1455,8 +1795,38 @@ index 0000000..7a28b2b
 +    return srv;
 +}
 +
++static Nv2aGpuTexSwap s_tex_swap;
++
++void nv2a_gpu_set_tex_swap(Nv2aGpuTexSwap fn) { s_tex_swap = fn; }
++
++static ID3D11ShaderResourceView *tex_from_argb(const uint32_t *argb, uint32_t size)
++{
++    D3D11_TEXTURE2D_DESC td;
++    D3D11_SUBRESOURCE_DATA sd;
++    ID3D11Texture2D *tex = NULL;
++    ID3D11ShaderResourceView *srv = NULL;
++
++    memset(&td, 0, sizeof td);
++    memset(&sd, 0, sizeof sd);
++    td.Width = td.Height = size;
++    td.MipLevels = td.ArraySize = 1;
++    td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
++    td.SampleDesc.Count = 1;
++    td.Usage = D3D11_USAGE_IMMUTABLE;
++    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
++    sd.pSysMem = argb;
++    sd.SysMemPitch = size * 4;
++    if (SUCCEEDED(ID3D11Device_CreateTexture2D(s_dev, &td, &sd, &tex))) {
++        ID3D11Device_CreateShaderResourceView(s_dev, (ID3D11Resource *)tex, NULL, &srv);
++        REL(ID3D11Texture2D, tex);
++    }
++    return srv;
++}
++
 +static ID3D11ShaderResourceView *tex_get(const Nv2aGpuTexture *t)
 +{
++    uint32_t *argb = NULL, size = 0;
++    int swap = 0;
 +    uint32_t levels = 1, faces = t->cube ? 6 : 1, stride = 0, i, slot;
 +    uint32_t pal = t->color == 0x0B ? t->palette : 0;
 +    uint64_t bytes = 0, h;
@@ -1501,20 +1871,27 @@ index 0000000..7a28b2b
 +    h = hash_bytes(guest(t->offset), (size_t)bytes, 5);
 +    if (pal && span_ok(pal, 1024))
 +        h ^= hash_bytes(guest(pal), 1024, 6);
++    if (s_tex_swap && !t->cube)
++        swap = s_tex_swap(h, t->width, t->height, NULL, &size);
 +    if (!e) {
 +        e = lru;
 +        REL(ID3D11ShaderResourceView, e->srv);
 +        e->offset = t->offset; e->width = t->width; e->height = t->height;
 +        e->pitch = t->pitch; e->color = t->color; e->levels = levels;
 +        e->palette = pal; e->cube = (uint32_t)t->cube;
-+    } else if (h == e->hash) {
++    } else if (h == e->hash && swap == e->swap) {
 +        e->checked = e->used = s_frame;
 +        return e->srv;
 +    }
 +    REL(ID3D11ShaderResourceView, e->srv);
 +    e->hash = h;
 +    e->checked = e->used = s_frame;
-+    e->srv = tex_create(t, levels, faces, stride);
++    e->swap = swap;
++    if (swap && s_tex_swap(h, t->width, t->height, &argb, &size) && argb)
++        e->srv = tex_from_argb(argb, size);
++    free(argb);
++    if (!e->srv)
++        e->srv = tex_create(t, levels, faces, stride);
 +    return e->srv;
 +}
 +
@@ -3486,6 +3863,173 @@ index bacf505..d89404c 100644
 +int nv2a_vsh_writes_constants(void);
 +
  #endif
+diff --git a/src/usb/ohci.c b/src/usb/ohci.c
+index 94c6b17..e116399 100644
+--- a/src/usb/ohci.c
++++ b/src/usb/ohci.c
+@@ -188,6 +188,7 @@ static int s_device_hc;
+  * 1-4). Which slot XAPI gives a pad is decided by its port: see OHCI_PORTS. */
+ static unsigned s_ndp = OHCI_PORTS;
+ static int s_npads = 1;          /* RECOMP_USB_PADS */
++static int s_pads_auto;          /* RECOMP_USB_PADS=auto: as host pads turn up */
+ static int s_enabled;
+ static int s_trace;
+ 
+@@ -234,6 +235,12 @@ static uint64_t ohci_read(void *dev, uint32_t off, int size)
+     return v;
+ }
+ 
++/* The status and enable registers are changed by the driver's thread, by the
++ * ISR and by the controller thread, so every change is one host operation: a
++ * plain |= in one of them could undo what another had just written. */
++#define REG_OR(r, bits)     InterlockedOr((volatile LONG *)&(r), (LONG)(bits))
++#define REG_CLEAR(r, bits)  InterlockedAnd((volatile LONG *)&(r), (LONG)~(uint32_t)(bits))
++
+ static void ohci_write(void *dev, uint32_t off, uint64_t val, int size)
+ {
+     OhciController *hc = (OhciController *)dev;
+@@ -286,16 +293,16 @@ static void ohci_write(void *dev, uint32_t off, uint64_t val, int size)
+                 wr32(hcca + HCCA_DONE_HEAD, 0);
+             hc->reg[HcDoneHead / 4] = 0;
+         }
+-        *r &= ~v;                       /* write 1 to clear                 */
++        REG_CLEAR(*r, v);               /* write 1 to clear                 */
+         hc->ack_seq++;
+         return;
+ 
+     case HcInterruptEnable:
+-        hc->reg[HcInterruptEnable / 4] |= v;
++        REG_OR(hc->reg[HcInterruptEnable / 4], v);
+         return;
+ 
+     case HcInterruptDisable:
+-        hc->reg[HcInterruptEnable / 4] &= ~v;
++        REG_CLEAR(hc->reg[HcInterruptEnable / 4], v);
+         return;
+ 
+     case HcFmNumber:
+@@ -357,7 +364,7 @@ static void ohci_write(void *dev, uint32_t off, uint64_t val, int size)
+             if (*ps & PORT_CCS)
+                 *ps |= PORT_PES;
+             *ps |= PORT_PRSC;
+-            hc->reg[HcInterruptStatus / 4] |= INTR_RHSC;
++            REG_OR(hc->reg[HcInterruptStatus / 4], INTR_RHSC);
+         }
+         return;
+     }
+@@ -764,7 +771,8 @@ static int ohci_walk_eds(OhciController *hc, uint32_t ed, uint32_t *done_head)
+                 break;
+             }
+         }
+-        wr32(ed + 8, head);
++        if (head != rd32(ed + 8))
++            wr32(ed + 8, head);
+         ed = rd32(ed + 12) & ED_PTR_MASK;
+     }
+ 
+@@ -779,7 +787,7 @@ static void ohci_publish_done(OhciController *hc, uint32_t done_head)
+     if (hcca)
+         wr32(hcca + HCCA_DONE_HEAD, done_head);
+     hc->reg[HcDoneHead / 4] = done_head;
+-    hc->reg[HcInterruptStatus / 4] |= INTR_WDH;
++    REG_OR(hc->reg[HcInterruptStatus / 4], INTR_WDH);
+ }
+ 
+ /* Both runners add to the caller's done queue rather than publishing their
+@@ -1080,6 +1088,7 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
+     int      held_off_warned = 0, held_off_forced = 0, gated = 0;
+     unsigned last_ack = 0;
+     unsigned first_port = 0, settle = 0;
++    int pass_gated;
+ 
+     (void)unused;
+     {
+@@ -1127,7 +1136,7 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
+             unsigned port = pspec ? (unsigned)atoi(pspec) : (s_ndp >= 4 ? 2u : 0u);
+             if (port >= s_ndp) port = s_ndp - 1u;
+             hc->reg[(HcRhPortStatus1 + port * 4) / 4] |= PORT_CCS | PORT_CSC;
+-            hc->reg[HcInterruptStatus / 4] |= INTR_RHSC;
++            REG_OR(hc->reg[HcInterruptStatus / 4], INTR_RHSC);
+             plugged = 1;
+             s_plugged_pads = 1;
+             first_port = port;
+@@ -1139,13 +1148,16 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
+         /* More pads, one at a time: each arrives after the previous one is
+          * configured, on the next port, so the driver enumerates them in
+          * turn and there is only ever one device at the default address.
+-         * RECOMP_USB_PADS sets how many (1-4). */
++         * RECOMP_USB_PADS sets how many (1-4), or "auto": a pad is plugged in
++         * when the host has one for it. It then stays, idle if the host's goes. */
++        XBOX_INPUT_STATE host;
+         if (plugged && s_plugged_pads < s_npads
++            && (!s_pads_auto || xbox_InputGetState((DWORD)s_plugged_pads, &host) == 0)
+             && usb_gamepad_configured(s_plugged_pads - 1)) {
+             if (++settle > 50) {                 /* ~1 s after the last */
+                 unsigned port = (first_port + (unsigned)s_plugged_pads) % s_ndp;
+                 hc->reg[(HcRhPortStatus1 + port * 4) / 4] |= PORT_CCS | PORT_CSC;
+-                hc->reg[HcInterruptStatus / 4] |= INTR_RHSC;
++                REG_OR(hc->reg[HcInterruptStatus / 4], INTR_RHSC);
+                 fprintf(stderr, "  [OHCI0] pad %d arriving on port %u%c",
+                         s_plugged_pads + 1, port + 1, 10);
+                 fflush(stderr);
+@@ -1168,6 +1180,14 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
+          * 20. The count is what drivers compare; the rate is what they feel,
+          * and both are closer to right this way than a counter that never
+          * moves. */
++        /* The lists are the driver's to edit while it is at DISPATCH_LEVEL or in
++         * its ISR, and on the console the frame it does that in is over before
++         * the controller looks again. So a pass takes the one-CPU gate, and
++         * when it is held the pass waits for the next tick. Without this the
++         * walk wrote back a queue head the driver had just changed. */
++        pass_gated = xbox_DispatchGateTryEnter();
++        if (!pass_gated)
++            goto deliver;
+         {
+             uint32_t hcca = hc->reg[HcHCCA / 4];
+ 
+@@ -1177,7 +1197,7 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
+              * controller zeroes, so a dword write is what hardware does. */
+             if (hcca)
+                 wr32(hcca + 0x80, hc->reg[HcFmNumber / 4]);
+-            hc->reg[HcInterruptStatus / 4] |= INTR_SF;
++            REG_OR(hc->reg[HcInterruptStatus / 4], INTR_SF);
+         }
+ 
+         /* Be the bus master. ControlListEnable in HcControl says the driver
+@@ -1198,7 +1218,7 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
+          * endpoints for another pass costs a few milliseconds of latency
+          * and is what the controller is specified to do. */
+         if (hc->reg[HcInterruptStatus / 4] & INTR_WDH)
+-            goto deliver;
++            goto pass_over;
+ 
+         /* PeriodicListEnable, bit 2 of HcControl. */
+         if (control & 0x04u) {
+@@ -1241,12 +1261,15 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
+          * retires in a frame and writes the queue back once; so does this. */
+         if (pass_done)
+             ohci_publish_done(hc, pass_done);
++    pass_over:
++        xbox_DispatchGateLeave();
+ 
+         /* Level-triggered, which is what OHCI is: while an enabled source is
+          * set, the line is asserted. The handler clears the status bit, so
+          * this stops on its own -- and if it ever does not, the cap below says
+          * so rather than spinning the ISR forever. */
+     deliver:
++        enable = hc->reg[HcInterruptEnable / 4];    /* as it is now, not before the pass */
+         status = hc->reg[HcInterruptStatus / 4] & enable & 0x7Fu;
+         if (!status)
+             continue;
+@@ -1367,6 +1390,8 @@ void xbox_OhciInit(void)
+         if (padspec) {
+             int n = atoi(padspec);
+             if (n >= 1 && n <= USB_GAMEPAD_MAX) s_npads = n;
++            s_pads_auto = strcmp(padspec, "auto") == 0;
++            if (s_pads_auto) s_npads = USB_GAMEPAD_MAX;
+         }
+         if ((unsigned)s_npads > s_ndp)
+             s_ndp = (unsigned)s_npads;      /* a port for every pad */
 diff --git a/src/video/fb_present.c b/src/video/fb_present.c
 index cee70c0..db9d5cd 100644
 --- a/src/video/fb_present.c

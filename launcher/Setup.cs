@@ -98,6 +98,9 @@ namespace KfcLauncher
             new Tool { Name = "C compiler", Folder = "llvm", Check = "bin\\x86_64-w64-mingw32-clang.exe", DropTop = true, MB = 182,
                 Url = "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip",
                 Sha256 = "3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797" },
+            new Tool { Name = "SDL", Folder = "sdl2", Check = "lib\\x64\\SDL2.lib", DropTop = true, MB = 7,
+                Url = "https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-VC.zip",
+                Sha256 = "af347939395a58b365846aaea27391e69f9ec9d4dd650d6ac40802159b418a6e" },
         };
 
         const long BuildRoom = 3L << 29;    // C code, objects and some to spare
@@ -334,6 +337,7 @@ namespace KfcLauncher
             RunTool("configure", cmake, "-S " + Q(Paths.Port) + " -B " + Q(o) + " -G Ninja -DCMAKE_BUILD_TYPE=Release"
                 + " -DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang"
                 + " -DXBOXRECOMP_DIR=" + Q(Paths.Toolkit.Replace('\\', '/'))
+                + " -DXBOXRECOMP_SDL2_DIR=" + Q(Path.Combine(Paths.Tools, "sdl2").Replace('\\', '/'))
                 + " -DKFC_GEN_DIR=" + Q(Path.Combine(Paths.Work, "gen").Replace('\\', '/')), Paths.Work, null);
             Regex step = new Regex(@"^\[(\d+)/(\d+)\]");
             RunTool("compile", cmake, "--build " + Q(o), Paths.Work, line =>

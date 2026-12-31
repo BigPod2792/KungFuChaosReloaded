@@ -20,6 +20,11 @@ set(XBOXRECOMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../xboxrecomp" CACHE PATH
     "Path to the patched xboxrecomp toolkit")
 set(KFC_GEN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/gen" CACHE PATH
     "Folder with the generated C code")
+# SDL2 for the controllers: its "devel VC" package, unpacked.
+set(XBOXRECOMP_SDL2_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../sdl2" CACHE PATH "Unpacked SDL2-devel-*-VC package")
+if(NOT EXISTS "${XBOXRECOMP_SDL2_DIR}/lib/x64/SDL2.lib")
+    message(FATAL_ERROR "No SDL2 in ${XBOXRECOMP_SDL2_DIR}: see README.md")
+endif()
 add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
 
 # CONFIGURE_DEPENDS so that running the recompiler again picks up added and removed files.
@@ -33,6 +38,7 @@ add_executable(${PROJECT_NAME} WIN32
     src/recomp_manual.c
     src/profiler.c
     src/options_menu.c
+    src/pad_icons.c
     ${RECOMP_GEN_SOURCES}
 )
 target_include_directories(${PROJECT_NAME} PRIVATE
@@ -47,8 +53,14 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     dxguid
     $<IF:$<BOOL:${MINGW}>,xinput1_4,xinput>   # see the toolkit's src/input/CMakeLists.txt
     winmm
+    ole32       # COM, for the icon pictures
+    windowscodecs
     dbghelp     # names the guest function in a crash report
 )
+
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${XBOXRECOMP_SDL2_DIR}/lib/x64/SDL2.dll" "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/art/pads" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/pads")
 
 # A .pdb beside the exe gives crash reports and the profiler their function names.
 if(MSVC)

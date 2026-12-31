@@ -15,6 +15,7 @@ its owner.
 - 480p, 1080p, 1440p and 4K
 - 4:3, 16:9 and 16:10, with a wider view of the scene instead of a stretched picture
 - a Video screen in the game's own options, and Quit in its main menu
+- PlayStation 5 and Xbox controllers for up to four players, with button icons that match
 
 ## Playing
 
@@ -49,13 +50,25 @@ the settings and backs up the saves. Then everything is in its data folder for t
 | Triggers | 1, 3 |
 | White, Black | Q, E |
 
-Xbox-compatible controllers go through XInput.
+Controllers can be plugged in at any time; the first one is player 1, and the keyboard always
+plays along with it.
+
+| Xbox | Modern Xbox | PlayStation |
+| --- | --- | --- |
+| A, B, X, Y | A, B, X, Y | Cross, Circle, Square, Triangle |
+| White, Black | LB, RB | L1, R1 |
+| Left, right trigger | LT, RT | L2, R2 |
+| Start, Back | Menu, View | Options, Create |
+
+The button icons follow player 1's controller. To choose them yourself, for example for an
+original Xbox pad on an adapter, use Button icons in the launcher or in Game Options > Video.
+PlayStation 4 pads work the same way but are not officially supported.
 
 ## State
 
 Playable, with work left. Tested on NVIDIA and Intel graphics; not yet on AMD.
 
-- Planned: PlayStation 5 pads, and button icons that match the pad
+- PlayStation pads were tested with simulated controllers only; reports from real ones are welcome
 - The added menu texts are in English only
 - Some story videos may play unevenly
 
@@ -64,8 +77,9 @@ look in `logs\play.log`. **Do not attach game files or generated code to an issu
 
 ## Building it yourself
 
-You need git, CMake, Python 3 with `capstone`, and Visual Studio 2022 or
-[llvm-mingw](https://github.com/mstorsjo/llvm-mingw).
+You need git, CMake, Python 3 with `capstone`, Visual Studio 2022 or
+[llvm-mingw](https://github.com/mstorsjo/llvm-mingw), and SDL2: unpack `SDL2-devel-2.32.10-VC.zip` from
+[its releases](https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10) as `..\sdl2`.
 
 ```powershell
 .\get-toolkit.ps1                       # xboxrecomp, patched, next to this folder
@@ -89,6 +103,7 @@ the game up and `--play` starts it.
 | --- | --- |
 | `launcher\` | the launcher (C#, built with the compiler that is part of Windows) |
 | `src\` | hand-written game code: start-up, hooks, menu additions |
+| `art\` | the button icons and pad pictures, and the script that draws them |
 | `recomplauncher.json` | how RecompLauncher sets up, starts and configures the game |
 | `toolkit.patch` | changes to xboxrecomp: the Direct3D 11 renderer and fixes |
 | `game\`, `analysis\`, `src\recomp\gen\` | made from your disc; ignored by git, never to be committed |
