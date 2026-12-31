@@ -327,10 +327,27 @@ namespace KfcLauncher
             }
         }
 
+        /// <summary>Dates our files now, once per release. A zip keeps times without a zone, so west of
+        /// where it was made they lie in the future and the build starts over for ever; and files older
+        /// than an earlier build would not be compiled again.</summary>
+        void FreshDates()
+        {
+            string mark = Path.Combine(Paths.Work, ".dated");
+            if (File.Exists(mark) && File.ReadAllText(mark) == Paths.Version) return;
+            DateTime now = DateTime.UtcNow;
+            foreach (string dir in new[] { Paths.Port, Paths.Toolkit, Paths.Tools })
+                foreach (string f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                    try { File.SetLastWriteTimeUtc(f, now); }
+                    catch (UnauthorizedAccessException) { }
+                    catch (IOException) { }
+            File.WriteAllText(mark, Paths.Version);
+        }
+
         void Compile(double from, double to)
         {
             string cmake = Path.Combine(Paths.Tools, "cmake", "bin", "cmake.exe"), o = Path.Combine(Paths.Work, "out");
             report("Preparing to compile", from);
+            FreshDates();
             // A folder that was moved or built by another release starts afresh.
             string cache = Path.Combine(o, "CMakeCache.txt");
             if (File.Exists(cache)) File.Delete(cache);

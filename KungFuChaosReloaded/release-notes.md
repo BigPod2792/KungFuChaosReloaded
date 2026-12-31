@@ -5,6 +5,7 @@ New in this version: choose how the game fills your screen. A launcher builds a 
 - **Display** option in Game Options > Video and in the launcher: Windowed, Borderless or Fullscreen. It applies at once and is remembered.
 - F11 or Alt+Enter switches between a window and full screen at any time.
 - On laptops whose screen is connected to a different graphics chip than the one drawing the game, Windows does not allow true full screen. Fullscreen then stays borderless.
+- Fixed: setup could fail at the "compile" step when the release was only a few hours old, depending on your time zone.
 
 **Coming from v0.1.0?** Unpack this version over the old folder. Your saves and settings stay, and the launcher builds the game once more.
 
