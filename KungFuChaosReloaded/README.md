@@ -11,11 +11,11 @@ its owner.
 
 ## What you get
 
-- 60 frames per second
-- 480p, 1080p, 1440p and 4K
-- 4:3, 16:9 and 16:10, with a wider view of the scene instead of a stretched picture
-- a Video screen in the game's own options, and Quit in its main menu
-- PlayStation 5 and Xbox controllers for up to four players, with button icons that match
+- Locked 60 FSP
+- Supported resolutions: 480p, 1080p, 1440p and 4K
+- Supported aspect ratios: 4:3, 16:9 and 16:10
+- Added Video screen in the game's own options, and Quit in its main menu
+- Native support for PlayStation 5 and Xbox controllers for up to four players with matching button icons
 
 ## Playing
 
