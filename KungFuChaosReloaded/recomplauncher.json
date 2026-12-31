@@ -1,0 +1,92 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Kung Fu Chaos",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your copy of Kung Fu Chaos for the original Xbox, European release (English, French, German): its disc image (.iso), or its folder with default.xbe.",
+      "formats": [
+        { "type": "file", "extensions": ["iso", "xiso"] },
+        { "type": "folder" }
+      ],
+      "check": { "file": "default.xbe", "xdvdfs": "default.xbe" }
+    }
+  ],
+  "prepare": {
+    "program": ["Kung Fu Chaos Launcher.exe"],
+    "args": ["--setup", "--game={input:game}"],
+    "label": "Building the game from your disc",
+    "done": ["{data}/build/out/kungfuchaos.exe", "{data}/build/.built", "{data}/game/default.xbe"],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": ["Kung Fu Chaos Launcher.exe"],
+    "args": ["--play"],
+    "opens": "game"
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/settings.ini" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "help": "What the game draws at. 480p is the console's own.",
+      "choices": [
+        { "label": "480p", "set": { "resolution": "480p" } },
+        { "label": "1080p", "set": { "resolution": "1080p" } },
+        { "label": "1440p", "set": { "resolution": "1440p" } },
+        { "label": "4K", "set": { "resolution": "4K" } }
+      ],
+      "defaults": { "resolution": "1080p" }
+    },
+    {
+      "id": "shape",
+      "label": "Screen shape",
+      "help": "Wide shapes show more of the scene. Automatic follows your screen.",
+      "choices": [
+        { "label": "Automatic", "set": { "shape": "auto" } },
+        { "label": "4:3", "set": { "shape": "4:3" } },
+        { "label": "16:9", "set": { "shape": "16:9" } },
+        { "label": "16:10", "set": { "shape": "16:10" } }
+      ],
+      "defaults": { "shape": "auto" }
+    },
+    {
+      "id": "fullscreen",
+      "label": "Full screen",
+      "help": "Fill the screen instead of playing in a window.",
+      "choices": [
+        { "label": "Off", "set": { "fullscreen": "0" } },
+        { "label": "On", "set": { "fullscreen": "1" } }
+      ],
+      "defaults": { "fullscreen": "0" }
+    }
+  ],
+  "saves": ["{data}/saves"],
+  "folders": {
+    "saves": [{ "path": "{data}/saves" }],
+    "logs": [{ "path": "{data}/logs" }],
+    "game": [{ "path": "{data}/game" }]
+  },
+  "actions": [
+    { "id": "saves", "label": "Saves", "help": "Your progress, options and Final Cuts.", "open": "saves" },
+    { "id": "logs", "label": "Logs", "help": "What setup and the game wrote down.", "open": "logs" }
+  ],
+  "exit_codes": {
+    "20": "The game is not set up yet. Press Set Up on the game's page."
+  },
+  "system": {
+    "windows": { "version": "10", "graphics": { "d3d11": "11_0" } },
+    "minimum": {
+      "os": "Windows 10 or 11, 64-bit",
+      "gpu": "A graphics chip with Direct3D 11 (feature level 11.0)",
+      "storage": "6 GB"
+    }
+  }
+}

@@ -1,0 +1,100 @@
+# Kung Fu Chaos Reloaded: unofficial PC port
+
+A launcher that turns **your own disc image** of *Kung Fu Chaos* (Xbox, 2003) into a
+native Windows game. It is a static recompilation: the program on the disc is translated
+to C on your PC and compiled there.
+
+**No game data is included**, and none will be: no disc files, no translated code, no
+finished game. You need your own copy of the disc. This project is not affiliated with or
+endorsed by Microsoft, Just Add Monsters or Ninja Theory. Kung Fu Chaos is a trademark of
+its owner.
+
+## What you get
+
+- 60 frames per second
+- 480p, 1080p, 1440p and 4K
+- 4:3, 16:9 and 16:10, with a wider view of the scene instead of a stretched picture
+- a Video screen in the game's own options, and Quit in its main menu
+
+## Playing
+
+You need:
+
+- Windows 10 or 11, 64-bit
+- a graphics chip with Direct3D 11 (feature level 11.0)
+- an unmodified copy of the **European** release (English, French, German): a disc image
+  (`.iso`) or a folder with its files; other releases do not work
+- about 6 GB of free space
+
+Then:
+
+1. Unpack the release somewhere you can write to, such as Documents.
+2. Start `Kung Fu Chaos Launcher.exe` and choose your disc image, or drop the image or the
+   folder on the window.
+3. Wait for setup, which builds the game. It took about five minutes on an 8-core laptop.
+4. Press Play.
+
+The release brings the build tools along, so setup needs no internet connection. Everything
+stays in the launcher's folder: saves in `saves`, settings in `settings.ini`, logs in `logs`.
+Delete the folder to remove it all. Nothing about you or your disc is sent anywhere.
+
+It also works from [RecompLauncher](https://recomplauncher.com), which does the setup, shows
+the settings and backs up the saves. Then everything is in its data folder for the game.
+
+| Xbox | Keyboard |
+| --- | --- |
+| Left stick / D-pad / right stick | W A S D / arrows / I J K L |
+| A, B, X, Y | Z, X, C, V |
+| Start, Back | Enter, Backspace |
+| Triggers | 1, 3 |
+| White, Black | Q, E |
+
+Xbox-compatible controllers go through XInput.
+
+## State
+
+Playable, with work left. Tested on NVIDIA and Intel graphics; not yet on AMD.
+
+- Planned: PlayStation 5 pads, and button icons that match the pad
+- The added menu texts are in English only
+- Some story videos may play unevenly
+
+If setup fails, `logs\setup.log` in the launcher's folder says why. If the game stops,
+look in `logs\play.log`. **Do not attach game files or generated code to an issue.**
+
+## Building it yourself
+
+You need git, CMake, Python 3 with `capstone`, and Visual Studio 2022 or
+[llvm-mingw](https://github.com/mstorsjo/llvm-mingw).
+
+```powershell
+.\get-toolkit.ps1                       # xboxrecomp, patched, next to this folder
+python -m venv ..\xboxrecomp\.venv
+..\xboxrecomp\.venv\Scripts\python -m pip install capstone
+# unpack your disc image into .\game, for example:
+Push-Location ..\xboxrecomp
+.venv\Scripts\python -m tools.xiso unpack <your.iso> -o ..\KungFuChaosReloaded\game
+Pop-Location
+.\regen.ps1                             # disc program to C
+cmake -S . -B build
+cmake --build build --config Release
+.\play.ps1
+```
+
+`package.ps1 -Zip` makes the release for players; the workflow at the top of the repository
+does the same for every tag like `kungfuchaos-v1.2.3`. Without a window, `"Kung Fu Chaos Launcher.exe" --setup --game=<copy>` sets
+the game up and `--play` starts it.
+
+| Path | |
+| --- | --- |
+| `launcher\` | the launcher (C#, built with the compiler that is part of Windows) |
+| `src\` | hand-written game code: start-up, hooks, menu additions |
+| `recomplauncher.json` | how RecompLauncher sets up, starts and configures the game |
+| `toolkit.patch` | changes to xboxrecomp: the Direct3D 11 renderer and fixes |
+| `game\`, `analysis\`, `src\recomp\gen\` | made from your disc; ignored by git, never to be committed |
+
+## Credits
+
+Built on [xboxrecomp](https://github.com/sp00nznet/xboxrecomp) by sp00nz and contributors,
+which includes code from [xemu](https://github.com/xemu-project/xemu). See
+[THIRD-PARTY.md](THIRD-PARTY.md).
