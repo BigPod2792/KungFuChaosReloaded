@@ -1,0 +1,3 @@
+# The patch must stay byte for byte what git wrote.
+toolkit.patch -text
+*.ico binary
