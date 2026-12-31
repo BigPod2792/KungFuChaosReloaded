@@ -47,7 +47,7 @@
     },
     {
       "id": "shape",
-      "label": "Screen shape",
+      "label": "Aspect ratio",
       "help": "Wide shapes show more of the scene. Automatic follows your screen.",
       "choices": [
         { "label": "Automatic", "set": { "shape": "auto" } },
@@ -56,6 +56,18 @@
         { "label": "16:10", "set": { "shape": "16:10" } }
       ],
       "defaults": { "shape": "auto" }
+    },
+    {
+      "id": "icons",
+      "label": "Button icons",
+      "help": "Automatic follows player 1's controller.",
+      "choices": [
+        { "label": "Automatic", "set": { "icons": "auto" } },
+        { "label": "PlayStation 5", "set": { "icons": "ps5" } },
+        { "label": "Modern Xbox", "set": { "icons": "xbox" } },
+        { "label": "Original Xbox", "set": { "icons": "original" } }
+      ],
+      "defaults": { "icons": "auto" }
     },
     {
       "id": "fullscreen",

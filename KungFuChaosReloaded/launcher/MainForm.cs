@@ -64,6 +64,7 @@ namespace KfcLauncher
                 "RECOMP_USB", "RECOMP_KEYBOARD", "RECOMP_FB_WINDOW", "RECOMP_FLIP_PACING", "RECOMP_DISPATCH_GATE", "RECOMP_GPU", "RECOMP_QUIET" };
             foreach (string k in on) i.EnvironmentVariables[k] = "1";
             i.EnvironmentVariables["RECOMP_PB_WALK"] = "dma";
+            i.EnvironmentVariables["RECOMP_USB_PADS"] = "auto";
             i.EnvironmentVariables["RECOMP_VBLANK"] = "paced";
             i.EnvironmentVariables["RECOMP_WINDOW_SCALE"] = "2";
             i.EnvironmentVariables["RECOMP_KERNEL_LOG_BUDGET"] = "0";
@@ -94,7 +95,7 @@ namespace KfcLauncher
         readonly Label status = new Label(), step = new Label();
         readonly GlowButton main = new GlowButton(true), second = new GlowButton(false);
         readonly Bar bar = new Bar();
-        readonly ComboBox res = new GlowCombo(), shape = new GlowCombo();
+        readonly ComboBox res = new GlowCombo(), shape = new GlowCombo(), icons = new GlowCombo();
         readonly CheckBox full = new CheckBox();
         readonly Panel options = new Panel();
         Setup setup;
@@ -225,7 +226,7 @@ namespace KfcLauncher
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(Px(560), Px(440));
+            ClientSize = new Size(Px(560), Px(478));
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             AllowDrop = true;
 
@@ -242,22 +243,24 @@ namespace KfcLauncher
             Place(logo, 330, 14, 212, 125);
             foreach (Control c in new Control[] { status, step, options, full }) c.BackColor = Color.Transparent;
             Place(status, 32, 150, 496, 66);
-            Place(options, 32, 220, 496, 112);
+            Place(options, 32, 220, 496, 150);
             Place(step, 32, 238, 496, 24); step.ForeColor = Quiet;
             Place(bar, 32, 268, 496, 14); bar.AccessibleName = "Setup progress";
 
             Row("Resolution", res, 0, new object[] { "480p (original)", "1080p", "1440p", "4K" });
-            Row("Screen shape", shape, 38, new object[] { "Automatic", "4:3 (original)", "16:9", "16:10" });
-            full.Text = "Full screen"; Place(full, 150, 78, 300, 28); full.FlatStyle = FlatStyle.Standard;
+            Row("Aspect ratio", shape, 38, new object[] { "Automatic", "4:3 (original)", "16:9", "16:10" });
+            Row("Button icons", icons, 76, new object[] { "Automatic", "PlayStation 5", "Modern Xbox", "Original Xbox" });
+            full.Text = "Full screen"; Place(full, 150, 116, 300, 28); full.FlatStyle = FlatStyle.Standard;
             options.Controls.Add(full);
 
-            Place(main, 32, 360, 340, 52);
-            Place(second, 388, 360, 140, 52);
+            Place(main, 32, 398, 340, 52);
+            Place(second, 388, 398, 140, 52);
             Controls.AddRange(new Control[] { title, title2, sub, logo, status, options, step, bar, main, second });
             AcceptButton = main;
 
             res.SelectedIndexChanged += delegate { if (!loading) Ini.Set("resolution", new[] { "480p", "1080p", "1440p", "4K" }[res.SelectedIndex]); };
             shape.SelectedIndexChanged += delegate { if (!loading) Ini.Set("shape", new[] { null, "4:3", "16:9", "16:10" }[shape.SelectedIndex]); };
+            icons.SelectedIndexChanged += delegate { if (!loading) Ini.Set("icons", new[] { null, "ps5", "xbox", "original" }[icons.SelectedIndex]); };
             full.CheckedChanged += delegate { if (!loading) Ini.Set("fullscreen", full.Checked ? "1" : null); };
             main.Click += delegate { MainClick(); };
             second.Click += delegate { if (setup != null) { second.Enabled = false; setup.Cancel(); } else OpenFolder(); };
@@ -311,6 +314,7 @@ namespace KfcLauncher
                 loading = true;
                 res.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { "480p", "1080p", "1440p", "4k" }, (Ini.Get("resolution") ?? "1080p").ToLowerInvariant()));
                 shape.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { "", "4:3", "16:9", "16:10" }, Ini.Get("shape") ?? ""));
+                icons.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { "auto", "ps5", "xbox", "original" }, (Ini.Get("icons") ?? "auto").ToLowerInvariant()));
                 full.Checked = Ini.Get("fullscreen") == "1";
                 loading = false;
             }

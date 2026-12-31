@@ -326,3 +326,35 @@ void sub_001F2F00(void)
         || from == 0x0017E1E7u || from == 0x001CFFFFu || from == 0x001D1AC8u)
         options_menu_label(out);
 }
+
+/* -- Cancelling a USB request that has just finished --------------------------
+ *
+ * XInputOpen gives each request to the pad 50 ms, then cancels it and waits for the
+ * cancellation without a limit. The driver's cancel routine does not look whether the
+ * request has finished in the meantime: it puts it on its list all the same, the memory
+ * is used for the next request, and the list then points into that. The game waits
+ * forever at start-up, or faults in the driver. A console answers in a few ms and never
+ * gets there; a busy PC does. So a finished request is not cancelled. The look is at
+ * DISPATCH_LEVEL, where the driver finishes requests, so it holds until the lower.
+ *
+ * [esp+4] = the controller, [esp+8] = the request; bit 3 of its flags = finished. ret 8 */
+extern unsigned char __stdcall xbox_KeRaiseIrqlToDpcLevel(void);
+extern void __fastcall xbox_KfLowerIrql(unsigned char irql);
+extern void sub_002D0265_gen(void);
+void sub_002D0265(void)
+{
+    uint32_t urb = guest_read32(g_esp + 8);
+    unsigned char irql = xbox_KeRaiseIrqlToDpcLevel();
+
+    if (guest_read32(urb + 0x20) & 0x00080000u) {
+        g_eax = 0x40020000u;            /* what the driver says of one already cancelled */
+        g_esp += 12;
+    } else {
+        sub_002D0265_gen();
+    }
+    {
+        uint32_t a = g_eax;
+        xbox_KfLowerIrql(irql);
+        g_eax = a;
+    }
+}
