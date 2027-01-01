@@ -14,7 +14,7 @@ foreach ($d in 'port', 'toolkit', 'licenses') { if (Test-Path "$to\$d") { Remove
 # The C# compiler that is part of Windows.
 $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $refs = 'System', 'System.Core', 'System.Drawing', 'System.Windows.Forms', 'System.IO.Compression', 'System.IO.Compression.FileSystem' | ForEach-Object { "/r:$_.dll" }
-& $csc /nologo /target:winexe /optimize+ /platform:x64 "/out:$to\Kung Fu Chaos Reloaded.exe" "/win32icon:$proj\launcher\launcher.ico" "/win32manifest:$proj\launcher\launcher.manifest" "/resource:$proj\launcher\logo.png,logo.png" $refs "$proj\launcher\Disc.cs" "$proj\launcher\Setup.cs" "$proj\launcher\MainForm.cs"
+& $csc /nologo /target:winexe /optimize+ /platform:x64 "/out:$to\Kung Fu Chaos Reloaded.exe" "/win32icon:$proj\launcher\launcher.ico" "/win32manifest:$proj\launcher\launcher.manifest" "/resource:$proj\launcher\logo.png,logo.png" "/resource:$proj\launcher\stamp.png,stamp.png" $refs "$proj\launcher\Disc.cs" "$proj\launcher\Setup.cs" "$proj\launcher\MainForm.cs"
 if ($LASTEXITCODE) { throw 'the launcher does not compile' }
 
 New-Item -ItemType Directory -Force "$to\port\src", "$to\toolkit\tools", "$to\toolkit\tests", "$to\toolkit\templates\runtime", "$to\licenses" | Out-Null

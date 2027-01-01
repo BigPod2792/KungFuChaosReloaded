@@ -1,5 +1,9 @@
 A launcher builds a native Windows version of *Kung Fu Chaos* (Xbox, 2003) from **your own disc image**. No game data is included.
 
+# New in v0.5.1
+
+- New look for the launcher.
+
 # New in v0.5.0
 
 ## Performance Improvements

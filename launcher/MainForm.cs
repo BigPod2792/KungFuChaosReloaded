@@ -195,6 +195,10 @@ namespace KfcLauncher
             Glow(g, new RectangleF(w * 0.50F, -h * 0.45F, w * 0.75F, h * 1.10F), 90);
             Glow(g, new RectangleF(-w * 0.40F, h * 0.45F, w * 0.80F, h * 1.00F), 70);
             Arc(g, new RectangleF(-w * 0.35F, -h * 1.30F, w * 1.75F, h * 2.26F), 20, 140);
+            // Here and not in a control, so that the name can lie over its corner.
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            if (stamp != null) g.DrawImage(stamp, 164 * scale, 55 * scale, 160 * scale, 55 * scale);
         }
 
         static void Glow(Graphics g, RectangleF at, int strength)
@@ -217,8 +221,12 @@ namespace KfcLauncher
                 using (Pen p = new Pen(Color.FromArgb(wide == 1 ? 120 : 16, 110, 220, 20), wide * scale)) g.DrawArc(p, at, from, sweep);
         }
 
+        // "RELOADED", stamped beside the name as "Only on Xbox" was on the first Xbox's boxes.
+        readonly Image stamp;
+
         public MainForm()
         {
+            using (Stream p = Assembly.GetExecutingAssembly().GetManifestResourceStream("stamp.png")) stamp = new Bitmap(p);
             SuspendLayout();
             // Sizes below are for 96 dpi; Place() scales them. Fonts are in points and scale by themselves.
             AutoScaleMode = AutoScaleMode.None;
