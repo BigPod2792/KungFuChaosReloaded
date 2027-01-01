@@ -3,7 +3,8 @@
 ## In the release
 
 **xboxrecomp** (`toolkit\`), https://github.com/sp00nznet/xboxrecomp, MIT licence,
-Copyright (c) 2026 sp00nz. Changed for this port; the changes are in `toolkit.patch`.
+Copyright (c) 2026 sp00nz. Changed for this port; the changes are in the `toolkit.patch` of the
+[recomp framework](https://github.com/BigPod2792/xbox-recomp-tools), MIT licence, which is in `framework\`.
 
 Some of its files come from **xemu**, https://github.com/xemu-project/xemu, and are under
 the GNU LGPL, version 2.1 or later. `toolkit\NOTICE` lists them with their authors and

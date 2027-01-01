@@ -86,35 +86,27 @@ look in `logs\play.log`. **Do not attach game files or generated code to an issu
 
 ## Building it yourself
 
-You need git, CMake, Python 3 with `capstone`, Visual Studio 2022 or
-[llvm-mingw](https://github.com/mstorsjo/llvm-mingw), and SDL2: unpack `SDL2-devel-2.32.10-VC.zip` from
-[its releases](https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10) as `..\sdl2`.
+The port is built on the [recomp framework](https://github.com/BigPod2792/xbox-recomp-tools), which brings the
+Direct3D 11 renderer, settings, launcher and packaging. Set it up next to this folder: its `docs/SETUP.md` has every
+step. Call this folder `kungfuchaos`, unpack your disc into its `game` folder, then:
 
 ```powershell
-.\get-toolkit.ps1                       # xboxrecomp, patched, next to this folder
-python -m venv ..\xboxrecomp\.venv
-..\xboxrecomp\.venv\Scripts\python -m pip install capstone
-# unpack your disc image into .\game, for example:
-Push-Location ..\xboxrecomp
-.venv\Scripts\python -m tools.xiso unpack <your.iso> -o ..\KungFuChaosReloaded\game
-Pop-Location
 .\regen.ps1                             # disc program to C
 cmake -S . -B build
 cmake --build build --config Release
 .\play.ps1
 ```
 
-`package.ps1 -Zip` makes the release for players; the workflow in `.github`
-does the same for every tag like `v1.2.3`. Without a window, `"Kung Fu Chaos Reloaded.exe" --setup --game=<copy>` sets
-the game up and `--play` starts it.
+The framework's `scripts\package.ps1 -Project <this folder> -Version 1.2.3 -Zip` makes the release for players; the
+workflow in `.github` does the same for every tag like `v1.2.3`. Without a window, `"Kung Fu Chaos Reloaded.exe" --setup
+--game=<copy>` sets the game up and `--play` starts it.
 
 | Path | |
 | --- | --- |
-| `launcher\` | the launcher (C#, built with the compiler that is part of Windows) |
-| `src\` | hand-written game code: start-up, hooks, menu additions |
+| `game.json` | what the framework's scripts and launcher need to know about the game |
+| `launcher\` | the launcher's pictures |
+| `src\` | hand-written game code: hooks, menu additions, settings of its own |
 | `art\` | the button icons and pad pictures, and the script that draws them |
-| `recomplauncher.json` | how RecompLauncher sets up, starts and configures the game |
-| `toolkit.patch` | changes to xboxrecomp: the Direct3D 11 renderer and fixes |
 | `game\`, `analysis\`, `src\recomp\gen\` | made from your disc; ignored by git, never to be committed |
 
 ## Credits
@@ -130,4 +122,4 @@ The code of this port is under the [MIT licence](LICENSE). That does not cover:
 - the game itself, its name and its characters, which belong to their owners
 - the BigPod Recomps logo and the launcher icon (`launcher\logo.png`, `icon.png`, `launcher.ico`)
 - other people's software, including the parts of xboxrecomp that come from xemu and are under
-  the LGPL, and the changes to those parts in `toolkit.patch`; see [THIRD-PARTY.md](THIRD-PARTY.md)
+  the LGPL, and the changes to those parts in the framework's `toolkit.patch`; see [THIRD-PARTY.md](THIRD-PARTY.md)

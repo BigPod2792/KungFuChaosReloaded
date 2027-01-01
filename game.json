@@ -1,0 +1,22 @@
+{
+  "name": "kungfuchaos",
+  "title": "Kung Fu Chaos",
+  "prefix": "KFC",
+  "disc": "Europe (En,Fr,De), original Xbox, title ID 0x4D530031",
+  "hooks": ["src/recomp_manual.c"],
+  "launcher": {
+    "app": "Kung Fu Chaos Reloaded",
+    "package": "KungFuChaos",
+    "heading": ["KUNG FU", "CHAOS"],
+    "edition": "European release (English, French, German)",
+    "xbe_sha256": ["b3cbcf677108230135cbee6c55dcc72a9baf159f143d0e20c228702ac1a3f3d1"],
+    "menu_hint": "Game Options > Extras",
+    "logo_text": "BigPod Recomps",
+    "old_names": ["Kung Fu Chaos Launcher"],
+    "options": [
+      "resolution", "shape", "icons", "display",
+      { "key": "language", "label": "Language", "help": "Texts and voices. Automatic follows Windows.", "default": "auto",
+        "choices": [["auto", "Automatic"], ["english", "English"], ["french", "Français"], ["german", "Deutsch"]] }
+    ]
+  }
+}

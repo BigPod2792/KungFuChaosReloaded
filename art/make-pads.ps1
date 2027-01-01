@@ -18,10 +18,12 @@ public static class Pads
     static Color C(int rgb) { return Color.FromArgb(255, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
     static Color A(int a, Color c) { return Color.FromArgb(a, c); }
 
-    static void Save(string file, Action draw)
+    static void Save(string file, Action draw) { Save(file, draw, 1); }
+
+    static void Save(string file, Action draw, int flat)      // flat: width / height
     {
-        using (Bitmap b = new Bitmap(Big, Big, PixelFormat.Format32bppPArgb))
-        using (Bitmap o = new Bitmap(Out, Out, PixelFormat.Format32bppPArgb))
+        using (Bitmap b = new Bitmap(Big, Big / flat, PixelFormat.Format32bppPArgb))
+        using (Bitmap o = new Bitmap(Out, Out / flat, PixelFormat.Format32bppPArgb))
         {
             using (g = Graphics.FromImage(b))
             {
@@ -35,9 +37,9 @@ public static class Pads
                 h.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 h.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 h.CompositingMode = CompositingMode.SourceCopy;
-                h.DrawImage(b, 0, 0, Out, Out);
+                h.DrawImage(b, 0, 0, Out, Out / flat);
             }
-            using (Bitmap s = o.Clone(new Rectangle(0, 0, Out, Out), PixelFormat.Format32bppArgb)) s.Save(file, ImageFormat.Png);
+            using (Bitmap s = o.Clone(new Rectangle(0, 0, Out, Out / flat), PixelFormat.Format32bppArgb)) s.Save(file, ImageFormat.Png);
         }
     }
 
@@ -242,6 +244,63 @@ public static class Pads
         PadFace(748, 325, 70, 37);
     }
 
+    // ---- "wiggle free": a stick to the left, the middle or the right, and the face buttons.
+    // 2000 x 1000. As the game has its own: lying flat, seen from above at an angle.
+
+    // A thing of height `thick` standing on x, y, its round top tilted away; `top` draws that about 0, 0.
+    static void Lying(float x, float y, float r, float flat, float thick, Color side, Color edge, Action top)
+    {
+        GraphicsState s = g.Save();
+        g.TranslateTransform(x, y);
+        float h = r * flat;
+        using (GraphicsPath p = new GraphicsPath())
+        {
+            p.AddArc(-r, -h, 2 * r, 2 * h, 180, 180); p.AddArc(-r, thick - h, 2 * r, 2 * h, 0, 180); p.CloseFigure();
+            using (Brush b = new LinearGradientBrush(new RectangleF(-r - 1, 0, 2 * r + 2, 10), A(255, edge), side, 0F))
+            {
+                ((LinearGradientBrush)b).SetBlendTriangularShape(0.45F);
+                g.FillPath(b, p);
+            }
+            using (Pen e = new Pen(edge, 13)) g.DrawPath(e, p);
+        }
+        g.ScaleTransform(1, flat);
+        top();
+        g.Restore(s);
+    }
+
+    static void Wiggle(int step)
+    {
+        float up = step == 2 ? 20 : 0, capX = step == 1 ? 290 : step == 3 ? 540 : 415, capY = step == 2 ? 290 : 335;
+        bool light = kind == "ps5";
+        Color edge = C(0x08090B);
+        Lying(415, 690, 225, 0.68F, 34, C(0x4A4D55), edge, () =>
+        {
+            Ball(0, 0, 225, C(0x2A2C33), C(0x7A7D86), edge, 13);
+            Ball(0, 0, 135, C(0x08090B), C(0x1B1C20), edge, 6);
+        });
+        using (Pen p = new Pen(edge, 112)) { p.StartCap = p.EndCap = LineCap.Round; g.DrawLine(p, 415, 680, capX, capY); }
+        using (Pen p = new Pen(C(0x4A4D55), 86)) { p.StartCap = p.EndCap = LineCap.Round; g.DrawLine(p, 415, 680, capX, capY); }
+        using (Pen p = new Pen(C(0x7A7D86), 22)) { p.StartCap = p.EndCap = LineCap.Round; g.DrawLine(p, 415, 660, capX + 4, capY + 40); }
+        GraphicsState s = g.Save();
+        g.TranslateTransform(capX, capY); g.RotateTransform(step == 1 ? -30 : step == 3 ? 30 : 0);
+        Lying(0, -18, 228, 0.58F, 36, C(0x3A3D45), edge, () =>
+        {
+            Ball(0, 0, 228, C(0x6A6D75), C(0x33353C), edge, 13);
+            Ball(0, 0, 150, C(0x24262B), C(0x5A5D66), C(0x15161A), 6);
+        });
+        g.Restore(s);
+        foreach (char b in "YXBA")
+        {
+            char c = b;
+            float x = 1375 + (b == 'B' ? 392 : b == 'X' ? -392 : 0), y = 490 - up + (b == 'A' ? 178 : b == 'Y' ? -178 : 0), r = 196;
+            Lying(x, y, r, 0.72F, 46, light ? C(0xA4ABB8) : C(0x3A3D45), light ? C(0x23262E) : edge, () =>
+            {
+                if (light) Ball(0, 0, r, C(0xFFFFFF), C(0xD3D8E2), C(0x23262E), 13); else Ball(0, 0, r, C(0x565962), C(0x1B1C20), edge, 13);
+                if (kind == "xbox") Letter(c.ToString(), 0, 0, 310, Tint(c)); else Symbol(c, 0, 0, r, 38, Tint(c));
+            });
+        }
+    }
+
     public static void All(string folder)
     {
         foreach (string k in new[] { "ps5", "ps4", "xbox" })
@@ -250,6 +309,7 @@ public static class Pads
             Save(folder + "\\buttons_" + k + ".png", Sheet);
             Save(folder + "\\menu_" + k + ".png", Menu);
             Save(folder + "\\pad_" + k + ".png", () => { g.ScaleTransform(Big / 1000F, Big / 1000F); if (kind == "xbox") Xbox(); else PlayStation(); });
+            for (int i = 1; i <= 3; i++) { int step = i; Save(folder + "\\wiggle" + i + "_" + k + ".png", () => { g.ScaleTransform(Big / 2000F, Big / 2000F); Wiggle(step); }, 2); }
         }
     }
 }

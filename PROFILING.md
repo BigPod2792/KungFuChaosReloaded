@@ -27,8 +27,8 @@ late pictures in the last 60, the longest, and its cause.
 ## Reading it
 
 ```
-python tools/perf-report.py logs/perf_X.csv
-python tools/perf-report.py --from 70 A.csv B.csv      # side by side
+python ..\recomp-framework\tools\perf-report.py logs/perf_X.csv
+python ..\recomp-framework\tools\perf-report.py --from 70 A.csv B.csv      # side by side
 ```
 
 A picture has 16.7 ms. `frame` = `hold` + `walk` + `starve` + `present`.
@@ -70,7 +70,7 @@ slower than about 100 ns a read, `ON BATTERY`, an old driver.
    use one group's mask, which the file's second line gives:
    `cmd /c start /affinity FF "" "Kung Fu Chaos Reloaded.exe"`.
 6. **First-run stutter.** Look for `shader-compile`: a shader the first start did not foresee.
-   `RECOMP_SHADER_NOTES=<file>` writes down each one used; `tools/shader-list.py` turns such
+   `RECOMP_SHADER_NOTES=<file>` writes down each one used; the framework's `tools/shader-list.py` turns such
    files into `src/shader_list.h`.
 7. **Two graphics chips.** `RECOMP_GPU_ADAPTER=1` draws on the second one.
 

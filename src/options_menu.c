@@ -13,80 +13,40 @@
  * Quit works the same way: mainmenu.fes gets a ninth row that leads to
  * quitconfirm.fes, whose Yes leads to quitwindows.fes; opening that ends the run.
  *
- * The choice is kept in settings.ini in the working directory, not in the game's
- * save. KFC_RESOLUTION, KFC_SHAPE and RECOMP_GPU_SIZE in the environment win over it
- * for that run.
+ * The settings themselves are the framework's (settings.c there: read, kept in settings.ini,
+ * put into effect); only the language is the game's own.
  */
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "recomp_funcs.h"
+#include "recomp_game.h"
 #include "options_menu.h"
-#include "pad_icons.h"
-
-extern int  nv2a_gpu_set_size(int w, int h);          /* toolkit: nv2a_gpu_d3d11.c */
-extern void nv2a_gpu_set_tex_swap(int (*fn)(uint64_t, uint32_t, uint32_t, uint32_t **, uint32_t *));  /* same */
-extern void xbox_FramebufferWindowResize(int w, int h);  /* toolkit: fb_present.c */
-extern int  xbox_FramebufferWindowMode(void);
-extern void xbox_FramebufferWindowSetMode(int mode);
-
-extern void recomp_exit_hook_run(const char *why);      /* toolkit: recomp_exit_hook.c */
 
 /* The game's allocator, operator new[](size): cdecl, result in eax. */
 extern void sub_0020832C(void);
 
-#define SETTINGS_FILE   "settings.ini"
-#define OPTIONS_ROOT    0x0038D8FCu     /* CGameOptions: list of properties */
 
-/* One row of the screen: a choice from a list. */
-typedef struct { const char *name, *key; int a, b; } Choice;
-static const Choice k_res[] = {             /* a: rows */
-    { "480p",  "VIDEO_RES_480",  480,  0 },
-    { "1080p", "VIDEO_RES_1080", 1080, 0 },
-    { "1440p", "VIDEO_RES_1440", 1440, 0 },
-    { "4K",    "VIDEO_RES_4K",   2160, 0 },
-};
-static const Choice k_shape[] = {           /* a:b */
-    { "4:3",   "VIDEO_SHAPE_4_3",   4,  3 },
-    { "16:9",  "VIDEO_SHAPE_16_9",  16, 9 },
-    { "16:10", "VIDEO_SHAPE_16_10", 16, 10 },
-};
-static const Choice k_display[] = {         /* a: the toolkit's window mode */
-    { "windowed",   "VIDEO_DISPLAY_WIN",  0, 0 },
-    { "borderless", "VIDEO_DISPLAY_LESS", 1, 0 },
-    { "fullscreen", "VIDEO_DISPLAY_FULL", 2, 0 },
-};
-static const Choice k_icons[] = {           /* a: ICONS_ */
-    { "auto",     "VIDEO_ICONS_AUTO", ICONS_AUTO,     0 },
-    { "ps5",      "VIDEO_ICONS_PS5",  ICONS_PS5,      0 },
-    { "xbox",     "VIDEO_ICONS_XBOX", ICONS_XBOX,     0 },
-    { "original", "VIDEO_ICONS_OLD",  ICONS_ORIGINAL, 0 },
-};
 static const Choice k_lang[] = {            /* a: the console's number, b: column of k_text and k_code */
-    { "english", "VIDEO_LANG_EN", 1, 0 },
-    { "french",  "VIDEO_LANG_FR", 4, 1 },
-    { "german",  "VIDEO_LANG_DE", 3, 2 },
+    { "english", "English", 1, 0 },
+    { "french",  "Fran\xe7" "ais", 4, 1 },
+    { "german",  "Deutsch", 3, 2 },
 };
-typedef struct {
-    const char   *setting, *property;   /* name in settings.ini, name in the game */
-    const Choice *choice;
-    int           n, current;
-    uint32_t      object, value;        /* guest: the property, its index */
-} Row;
-static Row s_row[] = {
-    { "resolution", "VideoResolution", k_res,   4, 1 },
-    { "shape",      "VideoShape",      k_shape, 3, 0 },
-    { "icons",      "VideoIcons",      k_icons, 4, 0 },
-    { "display",    "VideoDisplay",    k_display, 3, 0 },
-    { "language",   "VideoLanguage",   k_lang,  3, 0 },
+Row g_language_row = { "language", "language", k_lang, 3, 0 };
+
+/* The rows of the screen: a setting, its name in the game, the captions of its values. */
+static struct {
+    Row        *row;
+    const char *property, *key[4];
+    uint32_t    object, value;          /* guest: the property, its index */
+} s_row[] = {
+    { &g_rows[ROW_RESOLUTION], "VideoResolution", { "VIDEO_RES_480", "VIDEO_RES_1080", "VIDEO_RES_1440", "VIDEO_RES_4K" } },
+    { &g_rows[ROW_SHAPE],   "VideoShape",    { "VIDEO_SHAPE_4_3", "VIDEO_SHAPE_16_9", "VIDEO_SHAPE_16_10" } },
+    { &g_rows[ROW_ICONS],   "VideoIcons",    { "VIDEO_ICONS_AUTO", "VIDEO_ICONS_PS5", "VIDEO_ICONS_XBOX", "VIDEO_ICONS_OLD" } },
+    { &g_rows[ROW_DISPLAY], "VideoDisplay",  { "VIDEO_DISPLAY_WIN", "VIDEO_DISPLAY_LESS", "VIDEO_DISPLAY_FULL" } },
+    { &g_language_row,      "VideoLanguage", { "VIDEO_LANG_EN", "VIDEO_LANG_FR", "VIDEO_LANG_DE" } },
 };
-#define N_ROW 5
-#define RES   (&s_row[0])
-#define SHAPE (&s_row[1])
-#define ICONS (&s_row[2])
-#define DISPLAY (&s_row[3])
-#define LANG  (&s_row[4])
+#define N_ROW ((int)(sizeof s_row / sizeof s_row[0]))
 
 static int s_lang;              /* the language now: column of k_text and k_code */
 static int s_lang_start;        /* the one the game loaded its texts in */
@@ -94,129 +54,20 @@ static int s_lang_start;        /* the one the game loaded its texts in */
 static const uint32_t k_code[3] = { 0x002E482Cu, 0x002E4824u, 0x002E4828u };
 #define LANG_CODE 0x00382240u   /* the one in use */
 
-static int s_on;                /* the GPU renderer is in use */
-static float s_aspect;          /* the shape to give the game; 0: leave its own */
-
-/* ---- settings.ini ---------------------------------------------------------- */
-
-static void row_pick(Row *r, const char *name)
+/* As on the console, where the game asks for the owner's language: that of Windows, unless
+ * another is chosen. The game asks once, at its start. */
+void options_menu_language_default(void)
 {
-    int i;
-    for (i = 0; name && i < r->n; i++)
-        if (!_stricmp(name, r->choice[i].name))
-            r->current = i;
+    int i = PRIMARYLANGID(GetUserDefaultUILanguage());
+    g_language_row.current = i == LANG_FRENCH ? 1 : i == LANG_GERMAN ? 2 : 0;
 }
 
-static void settings_load(void)
+void options_menu_language_start(void)
 {
-    char line[128], key[32], value[64];
-    FILE *f = fopen(SETTINGS_FILE, "r");
-    int i, old = 0, given = 0;
-    if (!f)
-        return;
-    while (fgets(line, sizeof line, f))
-        if (sscanf(line, " %31[a-z_] = %63s", key, value) == 2) {
-            old |= !strcmp(key, "fullscreen") && *value == '1';
-            given |= !strcmp(key, DISPLAY->setting);
-            for (i = 0; i < N_ROW; i++)
-                if (!strcmp(key, s_row[i].setting))
-                    row_pick(&s_row[i], value);
-        }
-    if (old && !given)                  /* as v0.1.0 kept it */
-        DISPLAY->current = 1;
-    fclose(f);
-}
-
-/* Rewrites the line of one setting and keeps every other. */
-static void settings_save(const Row *r)
-{
-    char text[4096], line[256], key[32];
-    size_t n = 0;
-    FILE *f = fopen(SETTINGS_FILE, "r");
-    text[0] = 0;
-    if (f) {
-        while (fgets(line, sizeof line, f))
-            if ((sscanf(line, " %31[a-z_] =", key) != 1 || strcmp(key, r->setting))
-                && n + strlen(line) < sizeof text) {
-                strcpy(text + n, line);
-                n += strlen(line);
-            }
-        fclose(f);
-    }
-    f = fopen(SETTINGS_FILE, "w");
-    if (!f) {
-        fprintf(stderr, "[MENU] cannot write %s\n", SETTINGS_FILE);
-        return;
-    }
-    fprintf(f, "%s%s%s=%s\n", text, n && text[n - 1] != '\n' ? "\n" : "", r->setting,
-            r->choice[r->current].name);
-    fclose(f);
-}
-
-/* The size to draw at. The title's own shape value follows. */
-static void picture_size(int *w, int *h)
-{
-    const Choice *c = &k_shape[SHAPE->current];
-    *h = k_res[RES->current].a;
-    *w = (*h * c->a / c->b + 1) & ~1;
-    s_aspect = c->a == 4 ? 0x1.555556p+0f : (float)c->a / (float)c->b;
-}
-
-/* The shape nearest to w x h. */
-static int shape_of(int w, int h)
-{
-    int r = h ? w * 100 / h : 133;
-    return r >= 169 ? 1 : r >= 147 ? 2 : 0;
-}
-
-void options_menu_init(void)
-{
-    const char *gpu = getenv("RECOMP_GPU"), *size = getenv("RECOMP_GPU_SIZE");
-    const char *full = getenv("RECOMP_FULLSCREEN");
-    char text[32];
-    int w, h, i;
-
-    /* As on the console, where the game asks for the owner's language: that of Windows,
-     * unless another is chosen. The game asks once, at its start. */
-    i = PRIMARYLANGID(GetUserDefaultUILanguage());
-    LANG->current = i == LANG_FRENCH ? 1 : i == LANG_GERMAN ? 2 : 0;
-    settings_load();
-    row_pick(LANG, getenv("KFC_LANGUAGE"));
-    s_lang = s_lang_start = k_lang[LANG->current].b;
-    snprintf(text, sizeof text, "%d", k_lang[LANG->current].a);
+    char text[16];
+    s_lang = s_lang_start = k_lang[g_language_row.current].b;
+    snprintf(text, sizeof text, "%d", k_lang[g_language_row.current].a);
     _putenv_s("RECOMP_LANGUAGE", text);
-
-    s_on = gpu && *gpu == '1' && !getenv("RECOMP_GPU_COMPARE");
-    if (!s_on)
-        return;
-    nv2a_gpu_set_tex_swap(pad_icons_swap);
-    if (size && sscanf(size, "%dx%d", &w, &h) == 2) {
-        SHAPE->current = shape_of(w, h);
-        for (i = 0; i < RES->n; i++)
-            if (k_res[i].a == h)
-                RES->current = i;
-        if (h > 0)
-            s_aspect = SHAPE->current ? (float)w / (float)h : 0x1.555556p+0f;
-        pad_icons_rows(h);
-        return;
-    }
-    SHAPE->current = shape_of(GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-    settings_load();                    /* again: it wins over the shape just guessed */
-    row_pick(LANG, getenv("KFC_LANGUAGE"));
-    if (full && *full)
-        DISPLAY->current = *full == '2' ? 2 : *full != '0';
-    else
-        _putenv_s("RECOMP_FULLSCREEN", DISPLAY->current == 2 ? "2" : DISPLAY->current ? "1" : "0");
-    row_pick(RES, getenv("KFC_RESOLUTION"));
-    row_pick(SHAPE, getenv("KFC_SHAPE"));
-    row_pick(ICONS, getenv("KFC_ICONS"));
-    pad_icons_choose(ICONS->current);
-    picture_size(&w, &h);
-    pad_icons_rows(h);
-    snprintf(text, sizeof text, "%dx%d", w, h);
-    _putenv_s("RECOMP_GPU_SIZE", text);
-    if (!getenv("RECOMP_WINDOW_SIZE"))
-        _putenv_s("RECOMP_WINDOW_SIZE", text);
 }
 
 /* ---- guest memory ---------------------------------------------------------- */
@@ -433,6 +284,12 @@ static void lang_choose(int lang)
     MEM32(LANG_CODE) = k_code[lang];
 }
 
+void options_menu_setting(Row *r)
+{
+    if (r == &g_language_row)
+        lang_choose(r->choice[r->current].b);
+}
+
 /* The files of a scene end in the language too, and the game builds their names again
  * to unload them or to find things in them. So each set keeps the language it was
  * loaded in until it is unloaded. Returns the code to put back. */
@@ -466,7 +323,7 @@ uint32_t options_menu_text(uint32_t key)
     static uint32_t made[N_TEXT][3];
     size_t i;
     if (!key || (strncmp((const char *)XBOX_PTR(key), "WINQUIT_", 8)
-                 && (!s_on || strncmp((const char *)XBOX_PTR(key), "VIDEO_", 6))))
+                 && (!settings_can_change_picture() || strncmp((const char *)XBOX_PTR(key), "VIDEO_", 6))))
         return key ? game_text(key) : 0;
     for (i = 0; i < N_TEXT; i++)
         if (guest_is(key, k_text[i].key)) {
@@ -487,29 +344,30 @@ uint32_t options_menu_text(uint32_t key)
 /* A property is { vtable, data, type, char name[32] }. An Enum's data is
  * { definition, index }, and its definition keeps the names in a circular list:
  * head at +0x348, count at +0x350, node { next, previous, name }. */
-static Row *row_named(uint32_t name)
+static int row_named(uint32_t name)
 {
     int i;
-    for (i = 0; s_on && i < N_ROW; i++)
+    for (i = 0; settings_can_change_picture() && i < N_ROW; i++)
         if (guest_is(name, s_row[i].property))
-            return &s_row[i];
-    return NULL;
+            return i;
+    return -1;
 }
 
 int options_menu_is_property(uint32_t name)
 {
-    return row_named(name) != NULL;
+    return row_named(name) >= 0;
 }
 
 uint32_t options_menu_property(uint32_t name, uint32_t like)
 {
-    Row *r = row_named(name);
+    int k = row_named(name), i;
     uint32_t def, data, prop, node, last;
-    int i;
+    Row *r;
 
-    if (!r)
+    if (k < 0)
         return 0;
-    if (!r->object && like) {           /* `like`: an Enum property of the game's */
+    r = s_row[k].row;
+    if (!s_row[k].object && like) {     /* `like`: an Enum property of the game's */
         def = guest_alloc(0x360);
         data = guest_alloc(8);
         prop = guest_alloc(0x2C);
@@ -520,7 +378,7 @@ uint32_t options_menu_property(uint32_t name, uint32_t like)
             node = guest_alloc(12);
             if (!node)
                 return 0;
-            MEM32(node + 8) = guest_text(r->choice[i].key, 32);
+            MEM32(node + 8) = guest_text(s_row[k].key[i], 32);
             MEM32(node + 4) = last;
             MEM32(node) = def + 0x348;
             MEM32(last) = node;
@@ -532,49 +390,26 @@ uint32_t options_menu_property(uint32_t name, uint32_t like)
         MEM32(prop) = MEM32(like);
         MEM32(prop + 4) = data;
         MEM32(prop + 8) = MEM32(like + 8);
-        strcpy((char *)XBOX_PTR(prop + 12), r->property);
-        r->value = data + 4;
-        r->object = prop;
+        strcpy((char *)XBOX_PTR(prop + 12), s_row[k].property);
+        s_row[k].value = data + 4;
+        s_row[k].object = prop;
     }
-    if (r == DISPLAY)                   /* F11 may have changed it */
-        r->current = xbox_FramebufferWindowMode();
-    if (r->object)
-        MEM32(r->value) = (uint32_t)r->current;
-    return r->object;
+    if (r == &g_rows[ROW_DISPLAY])
+        settings_display();             /* F11 may have changed it */
+    if (s_row[k].object)
+        MEM32(s_row[k].value) = (uint32_t)r->current;
+    return s_row[k].object;
 }
 
 /* A toggle has just redrawn its value: has one of ours moved? */
 void options_menu_changed(void)
 {
-    int i, w, h;
+    int i;
     uint32_t v;
     for (i = 0; i < N_ROW; i++) {
-        Row *r = &s_row[i];
-        if (!r->value || (v = MEM32(r->value)) == (uint32_t)r->current || v >= (uint32_t)r->n)
-            continue;
-        r->current = (int)v;
-        if (r == ICONS) {
-            pad_icons_choose((int)v);
-            settings_save(r);
-            continue;
-        }
-        if (r == LANG) {
-            lang_choose(r->choice[v].b);
-            settings_save(r);
-            continue;
-        }
-        if (r == DISPLAY) {
-            fprintf(stderr, "[MENU] display %s\n", r->choice[v].name);
-            xbox_FramebufferWindowSetMode(r->choice[v].a);
-            settings_save(r);
-            continue;
-        }
-        picture_size(&w, &h);
-        fprintf(stderr, "[MENU] %s %s: %dx%d\n", r->setting, r->choice[v].name, w, h);
-        nv2a_gpu_set_size(w, h);
-        pad_icons_rows(h);
-        xbox_FramebufferWindowResize(w, h);
-        settings_save(r);
+        Row *r = s_row[i].row;
+        if (s_row[i].value && (v = MEM32(s_row[i].value)) != (uint32_t)r->current && v < (uint32_t)r->n)
+            settings_choose(r, (int)v);
     }
 }
 
@@ -586,8 +421,8 @@ void options_menu_changed(void)
 
 void options_menu_frame(void)
 {
-    if (s_aspect > 0 && MEMF(ASPECT) != 0.0f && MEMF(ASPECT) != s_aspect)
-        MEMF(ASPECT) = s_aspect;
+    if (settings_can_change_picture() && MEMF(ASPECT) != 0.0f && MEMF(ASPECT) != settings_aspect())
+        MEMF(ASPECT) = settings_aspect();
 }
 
 /* The game has put a point of the 3D view on the screen for a label (an enemy's
@@ -597,7 +432,7 @@ void options_menu_frame(void)
 void options_menu_label(uint32_t out)
 {
     float wide = MEMF(ASPECT) * 0.75f, half = MEMF(out + 8) * 0.5f;
-    if (s_on && wide > 1.01f)
+    if (settings_can_change_picture() && wide > 1.01f)
         MEMF(out) = half + (MEMF(out) - half) * wide;
 }
 
@@ -657,21 +492,6 @@ static const char k_quit_screen[] =
 
 enum { FILE_OPTIONS = 1, FILE_VIDEO, FILE_MAIN, FILE_QUIT, N_FILE };
 
-/* Yes, quit: ends the run as closing the window does (fb_present.c says why it is
- * TerminateProcess). */
-static void quit_to_windows(void)
-{
-    fprintf(stderr, "[MENU] quit to Windows\n");
-    recomp_exit_hook_run("menu");
-    fflush(stdout);
-    fflush(stderr);
-    {
-        extern void log_pump_flush(void);
-        log_pump_flush();
-    }
-    TerminateProcess(GetCurrentProcess(), 0);
-}
-
 /* The file to open for `name`, as a guest string. */
 uint32_t options_menu_file(uint32_t name, int *which)
 {
@@ -681,14 +501,14 @@ uint32_t options_menu_file(uint32_t name, int *which)
     if (getenv("RECOMP_MENU_TRACE"))
         fprintf(stderr, "[MENU] open '%s'\n", name ? (const char *)XBOX_PTR(name) : "");
     if (guest_is(name, "quitwindows.fes"))
-        quit_to_windows();
+        recomp_quit("Quit in the menu");
     if (guest_is(name, "mainmenu.fes"))
         *which = FILE_MAIN;
     else if (guest_is(name, "quitconfirm.fes"))
         ours = FILE_QUIT;
-    else if (s_on && guest_is(name, "gameoptions.fes"))
+    else if (settings_can_change_picture() && guest_is(name, "gameoptions.fes"))
         *which = FILE_OPTIONS;
-    else if (s_on && guest_is(name, "videooptions.fes"))
+    else if (settings_can_change_picture() && guest_is(name, "videooptions.fes"))
         ours = FILE_VIDEO;
     if (ours) {                         /* not on the disc: open one that is */
         if (!real)

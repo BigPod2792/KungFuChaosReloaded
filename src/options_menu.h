@@ -1,9 +1,12 @@
 #ifndef OPTIONS_MENU_H
 #define OPTIONS_MENU_H
-#include <stdint.h>
+#include "recomp_game.h"
 
 /* See options_menu.c. Guest addresses are uint32_t. */
-void     options_menu_init(void);        /* before the renderer and the window start */
+extern Row g_language_row;
+void     options_menu_language_default(void);   /* before the settings are read */
+void     options_menu_language_start(void);     /* after */
+void     options_menu_setting(Row *r);          /* one has been changed */
 uint32_t options_menu_text(uint32_t key);
 enum { GROUP_LOAD, GROUP_UNLOAD, GROUP_LOOK };
 uint32_t options_menu_group(uint32_t name, int what);   /* the game is about to */

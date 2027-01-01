@@ -1,6 +1,6 @@
-# Builds the Kung Fu Chaos release for every tag like v1.2.3. The game itself is
-# never built here: that needs the player's disc and happens on the player's PC.
-name: Kung Fu Chaos release
+# Builds the release for every tag like v1.2.3. The game itself is never built here: that needs
+# the player's disc and happens on the player's PC.
+name: Release
 
 on:
   push:
@@ -15,23 +15,31 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: kungfuchaos
+      - uses: actions/checkout@v4
+        with:
+          repository: BigPod2792/xbox-recomp-tools
+          ref: main           # better: the commit this game was last tested with
+          path: recomp-framework
       - name: Fetch and patch the toolkit
         shell: powershell
-        run: .\get-toolkit.ps1 -To "$env:RUNNER_TEMP\xboxrecomp"
+        run: .\recomp-framework\scripts\get-toolkit.ps1
       - name: Package
         shell: powershell
         run: |
           $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME -replace '^v', '' } else { '0.0.0' }
-          .\package.ps1 -Version $v -Toolkit "$env:RUNNER_TEMP\xboxrecomp" -Zip
+          .\recomp-framework\scripts\package.ps1 -Project kungfuchaos -Version $v -Zip
       - uses: actions/upload-artifact@v4
         with:
           name: release
-          path: dist/*.zip
+          path: "kungfuchaos/dist/*.zip"
       - name: Publish
         if: github.ref_type == 'tag'
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release create $env:GITHUB_REF_NAME (Get-Item dist\*.zip).FullName --title "Kung Fu Chaos Reloaded $env:GITHUB_REF_NAME" --notes-file release-notes.md
+          gh release create $env:GITHUB_REF_NAME (Get-Item "kungfuchaos\dist\*.zip").FullName --title "Kung Fu Chaos Reloaded $env:GITHUB_REF_NAME" --notes-file "kungfuchaos\release-notes.md"
           if ($LASTEXITCODE) { exit 1 }
