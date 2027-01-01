@@ -580,10 +580,10 @@ index 0000000..444c061
 +#endif
 diff --git a/src/kernel/nv2a_gpu_d3d11.c b/src/kernel/nv2a_gpu_d3d11.c
 new file mode 100644
-index 0000000..5a81228
+index 0000000..97b598a
 --- /dev/null
 +++ b/src/kernel/nv2a_gpu_d3d11.c
-@@ -0,0 +1,2577 @@
+@@ -0,0 +1,2588 @@
 +/**
 + * Direct3D 11 renderer for the pushbuffer executor (nv2a_gpu.h). RECOMP_GPU=1.
 + *
@@ -2041,10 +2041,21 @@ index 0000000..5a81228
 +    ID3D11DeviceContext_OMSetDepthStencilState(s_ctx, state_get(ST_DEPTH, &z, sizeof z),
 +                                               r->stencil_ref & 0xFF);
 +
-+    /* No face culling, as in the CPU rasteriser. */
-+    memset(&a, 0, sizeof a);
-+    a.FillMode = D3D11_FILL_SOLID;
-+    a.CullMode = D3D11_CULL_NONE;
++    /* RECOMP_GPU_CULL=1: cull faces as the title asks. Off by default, as in the CPU
++     * rasteriser. Stencil shadow volumes need it: they count front and back faces in
++     * separate passes, which cancel out when both draw everything. */
++    {
++        static int cull = -1;
++        if (cull < 0) {
++            const char *e = getenv("RECOMP_GPU_CULL");
++            cull = e && atoi(e);
++        }
++        memset(&a, 0, sizeof a);
++        a.FillMode = D3D11_FILL_SOLID;
++        a.CullMode = !cull || !r->cull_enable ? D3D11_CULL_NONE
++                   : r->cull_face == 0x404 ? D3D11_CULL_FRONT : D3D11_CULL_BACK;
++        a.FrontCounterClockwise = cull && r->front_face == 0x901;
++    }
 +    a.DepthClipEnable = FALSE;           /* the near plane is a clip distance */
 +    a.ScissorEnable = TRUE;
 +    if (d->offset_fill) {
