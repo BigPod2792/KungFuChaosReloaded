@@ -12,12 +12,12 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Kung Fu Chaos Launcher")]
+[assembly: AssemblyTitle("Kung Fu Chaos Reloaded")]
 [assembly: AssemblyDescription("Builds and starts an unofficial PC port from your own disc image")]
 
 namespace KfcLauncher
 {
-    /// <summary>settings.ini, shared with the game's own Video screen: name=value lines.</summary>
+    /// <summary>settings.ini, shared with the game's own Extras screen: name=value lines.</summary>
     static class Ini
     {
         public static string Get(string key)
@@ -96,7 +96,7 @@ namespace KfcLauncher
         readonly Label status = new Label(), step = new Label();
         readonly GlowButton main = new GlowButton(true), second = new GlowButton(false);
         readonly Bar bar = new Bar();
-        readonly ComboBox res = new GlowCombo(), shape = new GlowCombo(), icons = new GlowCombo(), display = new GlowCombo();
+        readonly ComboBox res = new GlowCombo(), shape = new GlowCombo(), icons = new GlowCombo(), display = new GlowCombo(), language = new GlowCombo();
         static readonly string[] Displays = { "windowed", "borderless", "fullscreen" };
 
         // "fullscreen=1" is how v0.1.0 kept it.
@@ -223,14 +223,14 @@ namespace KfcLauncher
             // Sizes below are for 96 dpi; Place() scales them. Fonts are in points and scale by themselves.
             AutoScaleMode = AutoScaleMode.None;
             using (Graphics g = CreateGraphics()) scale = g.DpiX / 96F;
-            Text = "Kung Fu Chaos";
+            Text = "Kung Fu Chaos Reloaded";
             Font = new Font("Segoe UI", 10F);
             BackColor = Ground; ForeColor = Silver;
             DoubleBuffered = true;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(Px(560), Px(478));
+            ClientSize = new Size(Px(560), Px(516));
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             AllowDrop = true;
 
@@ -247,7 +247,7 @@ namespace KfcLauncher
             Place(logo, 330, 14, 212, 125);
             foreach (Control c in new Control[] { status, step, options }) c.BackColor = Color.Transparent;
             Place(status, 32, 150, 496, 66);
-            Place(options, 32, 220, 496, 150);
+            Place(options, 32, 220, 496, 188);
             Place(step, 32, 238, 496, 24); step.ForeColor = Quiet;
             Place(bar, 32, 268, 496, 14); bar.AccessibleName = "Setup progress";
 
@@ -255,9 +255,10 @@ namespace KfcLauncher
             Row("Aspect ratio", shape, 38, new object[] { "Automatic", "4:3 (original)", "16:9", "16:10" });
             Row("Button icons", icons, 76, new object[] { "Automatic", "PlayStation 5", "Modern Xbox", "Original Xbox" });
             Row("Display", display, 114, new object[] { "Windowed", "Borderless", "Full screen" });
+            Row("Language", language, 152, new object[] { "Automatic", "English", "Fran\u00e7ais", "Deutsch" });
 
-            Place(main, 32, 398, 340, 52);
-            Place(second, 388, 398, 140, 52);
+            Place(main, 32, 436, 340, 52);
+            Place(second, 388, 436, 140, 52);
             Controls.AddRange(new Control[] { title, title2, sub, logo, status, options, step, bar, main, second });
             AcceptButton = main;
 
@@ -265,6 +266,7 @@ namespace KfcLauncher
             shape.SelectedIndexChanged += delegate { if (!loading) Ini.Set("shape", new[] { null, "4:3", "16:9", "16:10" }[shape.SelectedIndex]); };
             icons.SelectedIndexChanged += delegate { if (!loading) Ini.Set("icons", new[] { null, "ps5", "xbox", "original" }[icons.SelectedIndex]); };
             display.SelectedIndexChanged += delegate { if (!loading) { Ini.Set("display", Displays[display.SelectedIndex]); Ini.Set("fullscreen", null); } };
+            language.SelectedIndexChanged += delegate { if (!loading) Ini.Set("language", new[] { null, "english", "french", "german" }[language.SelectedIndex]); };
             main.Click += delegate { MainClick(); };
             second.Click += delegate { if (setup != null) { second.Enabled = false; setup.Cancel(); } else OpenFolder(); };
             DragEnter += (s, e) => { if (setup == null && !Paths.FilesCopied && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
@@ -313,12 +315,13 @@ namespace KfcLauncher
             else if (built)
             {
                 main.Text = "Play";
-                status.Text = "Ready to play. You can also change the picture in the game, under Game Options > Video.";
+                status.Text = "Ready to play. You can also change these in the game, under Game Options > Extras.";
                 loading = true;
                 res.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { "480p", "1080p", "1440p", "4k" }, (Ini.Get("resolution") ?? "1080p").ToLowerInvariant()));
                 shape.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { "", "4:3", "16:9", "16:10" }, Ini.Get("shape") ?? ""));
                 icons.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { "auto", "ps5", "xbox", "original" }, (Ini.Get("icons") ?? "auto").ToLowerInvariant()));
                 display.SelectedIndex = Math.Max(0, Array.IndexOf(Displays, Display()));
+                language.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { "auto", "english", "french", "german" }, (Ini.Get("language") ?? "auto").ToLowerInvariant()));
                 loading = false;
             }
             else if (Paths.FilesCopied)
@@ -437,9 +440,11 @@ namespace KfcLauncher
             if (!Writable())
             {
                 MessageBox.Show("The launcher keeps the game in its own folder, and it cannot write there.\n\nMove the whole folder somewhere else, for example to Documents or another drive.",
-                    "Kung Fu Chaos", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "Kung Fu Chaos Reloaded", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return 1;
             }
+            // Its name until v0.1.1: left over when this version is unpacked over an old one.
+            try { File.Delete(Path.Combine(Paths.Root, "Kung Fu Chaos " + "Launcher.exe")); } catch (Exception) { }
             Application.Run(new MainForm());
             return 0;
         }

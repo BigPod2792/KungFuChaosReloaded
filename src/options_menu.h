@@ -5,6 +5,8 @@
 /* See options_menu.c. Guest addresses are uint32_t. */
 void     options_menu_init(void);        /* before the renderer and the window start */
 uint32_t options_menu_text(uint32_t key);
+enum { GROUP_LOAD, GROUP_UNLOAD, GROUP_LOOK };
+uint32_t options_menu_group(uint32_t name, int what);   /* the game is about to */
 int      options_menu_is_property(uint32_t name);
 uint32_t options_menu_property(uint32_t name, uint32_t like);
 void     options_menu_changed(void);

@@ -14,14 +14,14 @@
     }
   ],
   "prepare": {
-    "program": ["Kung Fu Chaos Launcher.exe"],
+    "program": ["Kung Fu Chaos Reloaded.exe"],
     "args": ["--setup", "--game={input:game}"],
     "label": "Building the game from your disc",
     "done": ["{data}/build/out/kungfuchaos.exe", "{data}/build/.built", "{data}/game/default.xbe"],
     "keeps_copy": true
   },
   "start": {
-    "program": ["Kung Fu Chaos Launcher.exe"],
+    "program": ["Kung Fu Chaos Reloaded.exe"],
     "args": ["--play"],
     "opens": "game"
   },
@@ -79,6 +79,18 @@
         { "label": "Full screen", "set": { "display": "fullscreen" } }
       ],
       "defaults": { "display": "windowed" }
+    },
+    {
+      "id": "language",
+      "label": "Language",
+      "help": "Texts and voices. Automatic follows Windows.",
+      "choices": [
+        { "label": "Automatic", "set": { "language": "auto" } },
+        { "label": "English", "set": { "language": "english" } },
+        { "label": "Français", "set": { "language": "french" } },
+        { "label": "Deutsch", "set": { "language": "german" } }
+      ],
+      "defaults": { "language": "auto" }
     }
   ],
   "saves": ["{data}/saves"],

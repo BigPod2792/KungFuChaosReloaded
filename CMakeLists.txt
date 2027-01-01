@@ -37,6 +37,8 @@ add_executable(${PROJECT_NAME} WIN32
     src/main.c
     src/recomp_manual.c
     src/profiler.c
+    src/log_pump.c
+    src/shader_setup.c
     src/options_menu.c
     src/pad_icons.c
     ${RECOMP_GEN_SOURCES}

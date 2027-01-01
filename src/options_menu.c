@@ -1,11 +1,11 @@
 /**
- * The Video screen in the game's own Options menu, and Quit in its main menu.
+ * The Extras screen in the game's own Options menu, and Quit in its main menu.
  *
  * The front end is data: a screen is a text file ("gameoptions.fes") of <OPTION>
  * and <TOGGLE> rows, a TOGGLE changes a named property ("globalproperty"), and
  * every caption is a key looked up in the language file. So nothing of the menu
  * is redrawn or replaced here. When the game opens gameoptions.fes it gets a copy
- * with a Video row; when it opens videooptions.fes, which is not on the disc, it
+ * with an Extras row; when it opens videooptions.fes, which is not on the disc, it
  * gets the text below; when it asks for the properties VideoResolution and
  * VideoShape it gets genuine property objects of type Enum; and the new captions
  * are answered from here. The hooks are in recomp_manual.c.
@@ -63,6 +63,11 @@ static const Choice k_icons[] = {           /* a: ICONS_ */
     { "xbox",     "VIDEO_ICONS_XBOX", ICONS_XBOX,     0 },
     { "original", "VIDEO_ICONS_OLD",  ICONS_ORIGINAL, 0 },
 };
+static const Choice k_lang[] = {            /* a: the console's number, b: column of k_text and k_code */
+    { "english", "VIDEO_LANG_EN", 1, 0 },
+    { "french",  "VIDEO_LANG_FR", 4, 1 },
+    { "german",  "VIDEO_LANG_DE", 3, 2 },
+};
 typedef struct {
     const char   *setting, *property;   /* name in settings.ini, name in the game */
     const Choice *choice;
@@ -74,12 +79,20 @@ static Row s_row[] = {
     { "shape",      "VideoShape",      k_shape, 3, 0 },
     { "icons",      "VideoIcons",      k_icons, 4, 0 },
     { "display",    "VideoDisplay",    k_display, 3, 0 },
+    { "language",   "VideoLanguage",   k_lang,  3, 0 },
 };
-#define N_ROW 4
+#define N_ROW 5
 #define RES   (&s_row[0])
 #define SHAPE (&s_row[1])
 #define ICONS (&s_row[2])
 #define DISPLAY (&s_row[3])
+#define LANG  (&s_row[4])
+
+static int s_lang;              /* the language now: column of k_text and k_code */
+static int s_lang_start;        /* the one the game loaded its texts in */
+/* The game's own strings "en", "fr", "de", which end the names of its files. */
+static const uint32_t k_code[3] = { 0x002E482Cu, 0x002E4824u, 0x002E4828u };
+#define LANG_CODE 0x00382240u   /* the one in use */
 
 static int s_on;                /* the GPU renderer is in use */
 static float s_aspect;          /* the shape to give the game; 0: leave its own */
@@ -163,6 +176,16 @@ void options_menu_init(void)
     char text[32];
     int w, h, i;
 
+    /* As on the console, where the game asks for the owner's language: that of Windows,
+     * unless another is chosen. The game asks once, at its start. */
+    i = PRIMARYLANGID(GetUserDefaultUILanguage());
+    LANG->current = i == LANG_FRENCH ? 1 : i == LANG_GERMAN ? 2 : 0;
+    settings_load();
+    row_pick(LANG, getenv("KFC_LANGUAGE"));
+    s_lang = s_lang_start = k_lang[LANG->current].b;
+    snprintf(text, sizeof text, "%d", k_lang[LANG->current].a);
+    _putenv_s("RECOMP_LANGUAGE", text);
+
     s_on = gpu && *gpu == '1' && !getenv("RECOMP_GPU_COMPARE");
     if (!s_on)
         return;
@@ -178,7 +201,8 @@ void options_menu_init(void)
         return;
     }
     SHAPE->current = shape_of(GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-    settings_load();
+    settings_load();                    /* again: it wins over the shape just guessed */
+    row_pick(LANG, getenv("KFC_LANGUAGE"));
     if (full && *full)
         DISPLAY->current = *full == '2' ? 2 : *full != '0';
     else
@@ -226,58 +250,234 @@ static int guest_is(uint32_t p, const char *s)
 
 /* ---- captions -------------------------------------------------------------- */
 
-static const struct { const char *key; const wchar_t *text; } k_text[] = {
-    { "VIDEO_BUTTON",       L"Video" },
-    { "VIDEO_BUTTON_SUB",   L"Change How The Picture Looks" },
-    { "VIDEO_TITLE",        L"Video Options" },
-    { "VIDEO_RES",          L"Resolution" },
-    { "VIDEO_RES_SUB",      L"Higher Is Sharper" },
-    { "VIDEO_RES_480",      L"480p" },
-    { "VIDEO_RES_1080",     L"1080p" },
-    { "VIDEO_RES_1440",     L"1440p" },
-    { "VIDEO_RES_4K",       L"4K" },
-    { "VIDEO_SHAPE",        L"Aspect Ratio" },
-    { "VIDEO_SHAPE_SUB",    L"Wide Shows More Of The Set" },
-    { "VIDEO_SHAPE_4_3",    L"4:3" },
-    { "VIDEO_SHAPE_16_9",   L"16:9" },
-    { "VIDEO_SHAPE_16_10",  L"16:10" },
-    { "VIDEO_DISPLAY",      L"Display" },
-    { "VIDEO_DISPLAY_SUB",  L"F11 Switches Any Time" },
-    { "VIDEO_DISPLAY_WIN",  L"Windowed" },
-    { "VIDEO_DISPLAY_LESS", L"Borderless" },
-    { "VIDEO_DISPLAY_FULL", L"Fullscreen" },
-    { "VIDEO_ICONS",        L"Button Icons" },
-    { "VIDEO_ICONS_SUB",    L"Automatic Follows Player 1's Controller" },
-    { "VIDEO_ICONS_AUTO",   L"Automatic" },
-    { "VIDEO_ICONS_PS5",    L"PS5" },
-    { "VIDEO_ICONS_XBOX",   L"Modern Xbox" },
-    { "VIDEO_ICONS_OLD",    L"First Xbox" },
-    { "WINQUIT_BUTTON",     L"Quit" },
-    { "WINQUIT_BUTTON_SUB", L"Is that the legendary 'Crouching Tiger, Hidden Quitter' technique?" },
-    { "WINQUIT_TITLE",      L"Is that the legendary 'Crouching Tiger, Hidden Quitter' technique?" },
-    { "WINQUIT_YES",        L"Yes" },
-    { "WINQUIT_YES_SUB",    L"Close The Game" },
-    { "WINQUIT_NO",         L"No" },
-    { "WINQUIT_NO_SUB",     L"Back To The Main Menu" },
+/* English, French, German; English alone where they say the same. The joke in the quit
+ * question is the film's title in each language: "Tigre et Dragon", "Tiger & Dragon". */
+static const struct { const char *key; const wchar_t *text[3]; } k_text[] = {
+    { "VIDEO_BUTTON", { L"Extras",
+        L"Suppl\x00e9" L"ments",
+        L"Extras" } },
+    { "VIDEO_BUTTON_SUB", { L"Picture, Button Icons And Language",
+        L"Image, ic\x00f4" L"nes et langue",
+        L"Bild, Tastensymbole und Sprache" } },
+    { "VIDEO_TITLE", { L"Extras",
+        L"Suppl\x00e9" L"ments",
+        L"Extras" } },
+    { "VIDEO_RES", { L"Resolution",
+        L"R\x00e9" L"solution",
+        L"Aufl\x00f6" L"sung" } },
+    { "VIDEO_RES_SUB", { L"Higher Is Sharper",
+        L"Plus c'est haut, plus c'est net",
+        L"Je h\x00f6" L"her, desto sch\x00e4" L"rfer" } },
+    { "VIDEO_RES_480", { L"480p" } },
+    { "VIDEO_RES_1080", { L"1080p" } },
+    { "VIDEO_RES_1440", { L"1440p" } },
+    { "VIDEO_RES_4K", { L"4K" } },
+    { "VIDEO_SHAPE", { L"Aspect Ratio",
+        L"Format d'image",
+        L"Bildformat" } },
+    { "VIDEO_SHAPE_SUB", { L"Wide Shows More Of The Set",
+        L"Plus large, on voit mieux le d\x00e9" L"cor",
+        L"Breit zeigt mehr von Kulisse" } },
+    { "VIDEO_SHAPE_4_3", { L"4:3" } },
+    { "VIDEO_SHAPE_16_9", { L"16:9" } },
+    { "VIDEO_SHAPE_16_10", { L"16:10" } },
+    { "VIDEO_DISPLAY", { L"Display",
+        L"Affichage",
+        L"Anzeige" } },
+    { "VIDEO_DISPLAY_SUB", { L"F11 Switches Any Time",
+        L"F11 pour changer \x00e0" L" tout moment",
+        L"F11 wechselt jederzeit" } },
+    { "VIDEO_DISPLAY_WIN", { L"Windowed",
+        L"Fen\x00ea" L"tre",
+        L"Fenster" } },
+    { "VIDEO_DISPLAY_LESS", { L"<0.8>Borderless",
+        L"<0.8>Sans bordure",
+        L"Randlos" } },
+    { "VIDEO_DISPLAY_FULL", { L"<0.8>Fullscreen",
+        L"<0.8>Plein \x00e9" L"cran",
+        L"Vollbild" } },
+    { "VIDEO_ICONS", { L"Button Icons",
+        L"Ic\x00f4" L"nes",
+        L"Tastensymbole" } },
+    { "VIDEO_ICONS_SUB", { L"Automatic Follows Player 1's Controller",
+        L"Automatique : selon la manette du joueur 1",
+        L"Automatisch: wie Controller von Spieler 1" } },
+    { "VIDEO_ICONS_AUTO", { L"<0.8>Automatic",
+        L"<0.8>Automatique",
+        L"<0.8>Automatisch" } },
+    { "VIDEO_ICONS_PS5", { L"PS5" } },
+    { "VIDEO_ICONS_XBOX", { L"<0.8>Modern Xbox",
+        L"<0.8>Xbox moderne",
+        L"<0.8>Moderne Xbox" } },
+    { "VIDEO_ICONS_OLD", { L"<0.8>First Xbox",
+        L"<0.8>Premi\x00e8" L"re Xbox",
+        L"<0.8>Erste Xbox" } },
+    { "VIDEO_LANG", { L"Language",
+        L"Langue",
+        L"Sprache" } },
+    { "VIDEO_LANG_SUB", { L"Go Back To See The Menus Change",
+        L"Revenez en arri\x00e8" L"re pour voir les menus changer",
+        L"Zur\x00fc" L"ckgehen, dann \x00e4" L"ndern sich die Men\x00fc" L"s" } },
+    { "VIDEO_LANG_EN", { L"English" } },
+    { "VIDEO_LANG_FR", { L"Fran\x00e7" L"ais" } },
+    { "VIDEO_LANG_DE", { L"Deutsch" } },
+    { "WINQUIT_BUTTON", { L"Quit",
+        L"Quitter",
+        L"Beenden" } },
+    { "WINQUIT_BUTTON_SUB", { L"Is that the legendary 'Crouching Tiger, Hidden Quitter' technique?",
+        L"Serait-ce la l\x00e9" L"gendaire technique 'Tigre et Abandon' ?",
+        L"Ist das die legend\x00e4" L"re Technik 'Tiger und Dr\x00fc" L"ckeberger'?" } },
+    { "WINQUIT_TITLE", { L"Is that the legendary 'Crouching Tiger, Hidden Quitter' technique?",
+        L"Serait-ce la l\x00e9" L"gendaire technique 'Tigre et Abandon' ?",
+        L"Ist das die legend\x00e4" L"re Technik 'Tiger und Dr\x00fc" L"ckeberger'?" } },
+    { "WINQUIT_YES", { L"Yes",
+        L"Oui",
+        L"Ja" } },
+    { "WINQUIT_YES_SUB", { L"Close The Game",
+        L"Fermer le jeu",
+        L"Spiel schlie\x00df" L"en" } },
+    { "WINQUIT_NO", { L"No",
+        L"Non",
+        L"Nein" } },
+    { "WINQUIT_NO_SUB", { L"Back To The Main Menu",
+        L"Retour au menu principal",
+        L"Zur\x00fc" L"ck zum Hauptmen\x00fc" } },
 };
 #define N_TEXT (sizeof k_text / sizeof k_text[0])
 
+/* The game reads its texts once, at its start, out of global_en.group, global_fr.group
+ * or global_de.group: lines of KEY = "text" in UTF-16, the same keys in each. When
+ * another language is chosen later, they come from that language's file instead. */
+typedef struct { char key[64]; const wchar_t *text; uint32_t n, made; } Line;
+static struct { Line *line; int n, tried; } s_file[3];
+
+static int line_order(const void *a, const void *b)
+{
+    return strcmp(((const Line *)a)->key, ((const Line *)b)->key);
+}
+
+static int lang_file(int lang)
+{
+    static const char *const k_name[3] = { "en", "fr", "de" };
+    static const wchar_t k_head[] = L"[strings]\r\n";
+    char path[64];
+    FILE *f;
+    long size = 0, i;
+    wchar_t *t = NULL, *end, *p, *eol, *a, *b;
+    Line *l = NULL;
+    int n = 0;
+
+    if (s_file[lang].tried)
+        return s_file[lang].n > 0;
+    s_file[lang].tried = 1;
+    snprintf(path, sizeof path, "game\\global_%s.group", k_name[lang]);
+    f = fopen(path, "rb");
+    if (f) {
+        fseek(f, 0, SEEK_END);
+        size = ftell(f);
+        rewind(f);
+        if (size > 0 && size < 0x4000000 && (t = (wchar_t *)calloc(1, (size_t)size + 4)) != NULL
+            && fread(t, 1, (size_t)size, f) != (size_t)size)
+            size = 0;
+        fclose(f);
+    }
+    size /= 2;
+    for (i = 0; t && i + 11 < size; i++)
+        if (t[i] == L'[' && !memcmp(t + i, k_head, 11 * sizeof *t))
+            break;
+    if (t && i + 11 < size && (l = (Line *)calloc(4096, sizeof *l)) != NULL) {
+        end = t + i + wcslen(t + i);
+        for (p = t + i + 11; p < end && n < 4096; p = eol + 2) {
+            eol = wcsstr(p, L"\r\n");
+            if (!eol)
+                break;
+            *eol = 0;
+            a = wcsstr(p, L" = \"");
+            b = wcsrchr(p, L'"');       /* a text may have quotes of its own */
+            if (!a || b < a + 4 || a - p >= (int)sizeof l->key)
+                continue;
+            *b = 0;
+            for (i = 0; i < a - p; i++)
+                l[n].key[i] = (char)p[i];
+            l[n].text = a + 4;
+            l[n++].n = ((uint32_t)(b - a) - 3) * 2;
+        }
+        qsort(l, (size_t)n, sizeof *l, line_order);
+    }
+    fprintf(stderr, "[MENU] %s: %d texts\n", path, n);
+    s_file[lang].line = l;              /* kept, and so is the file's text */
+    s_file[lang].n = n;
+    return n > 0;
+}
+
+static uint32_t game_text(uint32_t key)
+{
+    Line want, *l;
+    const char *k = (const char *)XBOX_PTR(key);
+    if (s_lang == s_lang_start || strlen(k) >= sizeof want.key)
+        return 0;
+    strcpy(want.key, k);
+    l = (Line *)bsearch(&want, s_file[s_lang].line, (size_t)s_file[s_lang].n, sizeof *l, line_order);
+    if (!l)
+        return 0;
+    if (!l->made && (l->made = guest_alloc(l->n)) != 0)
+        memcpy((void *)XBOX_PTR(l->made), l->text, l->n);
+    return l->made;
+}
+
+static void lang_choose(int lang)
+{
+    if (lang != s_lang_start && !lang_file(lang))
+        return;
+    s_lang = lang;
+    MEM32(LANG_CODE) = k_code[lang];
+}
+
+/* The files of a scene end in the language too, and the game builds their names again
+ * to unload them or to find things in them. So each set keeps the language it was
+ * loaded in until it is unloaded. Returns the code to put back. */
+uint32_t options_menu_group(uint32_t name, int what)
+{
+    static struct { char name[48]; uint32_t code; } s[64];
+    uint32_t now = MEM32(LANG_CODE);
+    const char *g = name ? (const char *)XBOX_PTR(name) : "";
+    int i, spare = -1;
+    for (i = 0; i < 64; i++)
+        if (!s[i].code)
+            spare = spare < 0 ? i : spare;
+        else if (!strcmp(s[i].name, g))
+            break;
+    if (i < 64) {
+        MEM32(LANG_CODE) = s[i].code;
+        if (what == GROUP_UNLOAD)
+            s[i].code = 0;
+    } else if (what == GROUP_LOAD && spare >= 0 && strlen(g) < sizeof s[0].name) {
+        strcpy(s[spare].name, g);
+        s[spare].code = now;
+    }
+    if (getenv("RECOMP_MENU_TRACE") && what != GROUP_LOOK)
+        fprintf(stderr, "[MENU] %s '%s' in %s\n", what == GROUP_LOAD ? "load" : "unload", g,
+                (const char *)XBOX_PTR(MEM32(LANG_CODE)));
+    return now;
+}
+
 uint32_t options_menu_text(uint32_t key)
 {
-    static uint32_t made[N_TEXT];
+    static uint32_t made[N_TEXT][3];
     size_t i;
     if (!key || (strncmp((const char *)XBOX_PTR(key), "WINQUIT_", 8)
                  && (!s_on || strncmp((const char *)XBOX_PTR(key), "VIDEO_", 6))))
-        return 0;
+        return key ? game_text(key) : 0;
     for (i = 0; i < N_TEXT; i++)
         if (guest_is(key, k_text[i].key)) {
-            if (!made[i]) {
-                uint32_t n = ((uint32_t)wcslen(k_text[i].text) + 1) * 2;
-                made[i] = guest_alloc(n);
-                if (made[i])
-                    memcpy((void *)XBOX_PTR(made[i]), k_text[i].text, n);
+            if (!made[i][s_lang]) {
+                const wchar_t *t = k_text[i].text[s_lang] ? k_text[i].text[s_lang] : k_text[i].text[0];
+                uint32_t n = ((uint32_t)wcslen(t) + 1) * 2;
+                made[i][s_lang] = guest_alloc(n);
+                if (made[i][s_lang])
+                    memcpy((void *)XBOX_PTR(made[i][s_lang]), t, n);
             }
-            return made[i];
+            return made[i][s_lang];
         }
     return 0;
 }
@@ -358,6 +558,11 @@ void options_menu_changed(void)
             settings_save(r);
             continue;
         }
+        if (r == LANG) {
+            lang_choose(r->choice[v].b);
+            settings_save(r);
+            continue;
+        }
         if (r == DISPLAY) {
             fprintf(stderr, "[MENU] display %s\n", r->choice[v].name);
             xbox_FramebufferWindowSetMode(r->choice[v].a);
@@ -406,23 +611,27 @@ static const char k_row[] =
 
 static const char k_screen[] =
     "\r\n<SCREEN thisscreen=\"videooptions.fes\" nextscreen=\"gameoptions.fes\" title=\"VIDEO_TITLE\" "
-    "screentype=\"SCREEN_TYPE_CULDESAC\" selectablesheight=\"4\" "
+    "screentype=\"SCREEN_TYPE_CULDESAC\" selectablesheight=\"5\" "
     "negativebutton=\"B\" negativebuttontext=\"IDS_BUTTON_BACK\">\r\n\r\n"
-    "\t<TOGGLE text=\"VIDEO_RES\" verticalposition=\"0.33\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "\t<TOGGLE text=\"VIDEO_RES\" verticalposition=\"0.30\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
     "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_RES_SUB\" globalproperty=\"VideoResolution\" "
     "entrancetotaltime=\"0.30\" entrancedelay=\"0.00\" entrancestyle=\"SLIDE_DOWN\" "
     "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\" active=\"true\"></TOGGLE>\r\n\r\n"
-    "\t<TOGGLE text=\"VIDEO_SHAPE\" verticalposition=\"0.45\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "\t<TOGGLE text=\"VIDEO_SHAPE\" verticalposition=\"0.40\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
     "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_SHAPE_SUB\" globalproperty=\"VideoShape\" "
     "entrancetotaltime=\"0.30\" entrancedelay=\"0.07\" entrancestyle=\"SLIDE_DOWN\" "
     "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\"></TOGGLE>\r\n\r\n"
-    "\t<TOGGLE text=\"VIDEO_DISPLAY\" verticalposition=\"0.57\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "\t<TOGGLE text=\"VIDEO_DISPLAY\" verticalposition=\"0.50\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
     "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_DISPLAY_SUB\" globalproperty=\"VideoDisplay\" "
     "entrancetotaltime=\"0.30\" entrancedelay=\"0.14\" entrancestyle=\"SLIDE_DOWN\" "
     "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\"></TOGGLE>\r\n\r\n"
-    "\t<TOGGLE text=\"VIDEO_ICONS\" verticalposition=\"0.69\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "\t<TOGGLE text=\"VIDEO_ICONS\" verticalposition=\"0.60\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
     "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_ICONS_SUB\" globalproperty=\"VideoIcons\" "
     "entrancetotaltime=\"0.30\" entrancedelay=\"0.21\" entrancestyle=\"SLIDE_DOWN\" "
+    "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\"></TOGGLE>\r\n\r\n"
+    "\t<TOGGLE text=\"VIDEO_LANG\" verticalposition=\"0.70\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_LANG_SUB\" globalproperty=\"VideoLanguage\" "
+    "entrancetotaltime=\"0.30\" entrancedelay=\"0.28\" entrancestyle=\"SLIDE_DOWN\" "
     "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\"></TOGGLE>\r\n\r\n"
     "\t<SUBTITLE verticalposition=\"0.82\" horizontalposition=\"0.5\"></SUBTITLE>\r\n\r\n</SCREEN>\r\n";
 
@@ -456,6 +665,10 @@ static void quit_to_windows(void)
     recomp_exit_hook_run("menu");
     fflush(stdout);
     fflush(stderr);
+    {
+        extern void log_pump_flush(void);
+        log_pump_flush();
+    }
     TerminateProcess(GetCurrentProcess(), 0);
 }
 

@@ -15,7 +15,9 @@ its owner.
 - Supported resolutions: 480p, 1080p, 1440p and 4K
 - Supported aspect ratios: 4:3, 16:9 and 16:10
 - Supported display modes: windowed, borderless and fullscreen (F11 switches any time)
-- Added Video screen in the game's own options, and Quit in its main menu
+- Added Extras screen in the game's own options (picture, button icons, language), and Quit in its main menu
+- English, French and German, chosen in the launcher or in the game
+- Short input delay: a press shows one or two pictures sooner than in earlier versions
 - Native support for PlayStation 5 and Xbox controllers for up to four players with matching button icons
 
 ## Playing
@@ -31,7 +33,7 @@ You need:
 Then:
 
 1. Unpack the release somewhere you can write to, such as Documents.
-2. Start `Kung Fu Chaos Launcher.exe` and choose your disc image, or drop the image or the
+2. Start `Kung Fu Chaos Reloaded.exe` and choose your disc image, or drop the image or the
    folder on the window.
 3. Wait for setup, which builds the game. It took about five minutes on an 8-core laptop.
 4. Press Play.
@@ -39,6 +41,10 @@ Then:
 The release brings the build tools along, so setup needs no internet connection. Everything
 stays in the launcher's folder: saves in `saves`, settings in `settings.ini`, logs in `logs`.
 Delete the folder to remove it all. Nothing about you or your disc is sent anywhere.
+
+The first start builds every shader the game needs, with a progress bar: well under a minute on
+most PCs, a minute or so on older ones. It happens once, and again after an update, so that
+the game never has to stop for it while you play.
 
 It also works from [RecompLauncher](https://recomplauncher.com), which does the setup, shows
 the settings and backs up the saves. Then everything is in its data folder for the game.
@@ -62,7 +68,10 @@ plays along with it.
 | Start, Back | Menu, View | Options, Create |
 
 The button icons follow player 1's controller. To choose them yourself, for example for an
-original Xbox pad on an adapter, use Button icons in the launcher or in Game Options > Video.
+original Xbox pad on an adapter, use Button icons in the launcher or in Game Options > Extras.
+The language follows Windows unless you choose one. Chosen in the game, it shows as soon as you leave
+the Extras screen; voices follow when the next scene loads.
+
 PlayStation 4 pads work the same way but are not officially supported.
 
 ## State
@@ -70,7 +79,6 @@ PlayStation 4 pads work the same way but are not officially supported.
 Playable, with work left. Tested on NVIDIA and Intel graphics; not yet on AMD.
 
 - PlayStation pads were tested with simulated controllers only; reports from real ones are welcome
-- The added menu texts are in English only
 - Some story videos may play unevenly
 
 If setup fails, `logs\setup.log` in the launcher's folder says why. If the game stops,
@@ -97,7 +105,7 @@ cmake --build build --config Release
 ```
 
 `package.ps1 -Zip` makes the release for players; the workflow in `.github`
-does the same for every tag like `v1.2.3`. Without a window, `"Kung Fu Chaos Launcher.exe" --setup --game=<copy>` sets
+does the same for every tag like `v1.2.3`. Without a window, `"Kung Fu Chaos Reloaded.exe" --setup --game=<copy>` sets
 the game up and `--play` starts it.
 
 | Path | |

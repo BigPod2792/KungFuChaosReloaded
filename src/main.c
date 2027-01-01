@@ -221,6 +221,8 @@ typedef struct MCPXAPUState MCPXAPUState;
 extern MCPXAPUState *mcpx_apu_init_standalone(uint8_t *ram_ptr);
 extern MCPXAPUState *g_apu_state;
 
+extern void log_pump_start(void), log_pump_flush(void);
+
 static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
 {
     if (ep->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
@@ -282,6 +284,7 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
             }
         }
         fflush(stderr);
+        log_pump_flush();
     }
 
     return EXCEPTION_CONTINUE_SEARCH;
@@ -301,12 +304,32 @@ static void keep_timers_exact(void)
         set(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &t, sizeof t);
 }
 
+/* perf=1 (or 2) and perf_overlay=1 in settings.ini, for players who start the game from
+ * the launcher: the toolkit's nv2a_perf.h says what they do. */
+static void perf_settings(void)
+{
+    FILE *f = fopen("settings.ini", "r");
+    char line[128];
+    int v;
+    while (f && fgets(line, sizeof line, f)) {
+        if (sscanf(line, " perf = %d", &v) == 1 && v > 0 && !getenv("RECOMP_PERF"))
+            _putenv_s("RECOMP_PERF", v > 1 ? "2" : "1");
+        if (sscanf(line, " perf_overlay = %d", &v) == 1 && v > 0 && !getenv("RECOMP_PERF_OVERLAY"))
+            _putenv_s("RECOMP_PERF_OVERLAY", "1");
+        if (sscanf(line, " low_latency = %d", &v) == 1 && !getenv("KFC_LOW_LATENCY"))
+            _putenv_s("KFC_LOW_LATENCY", v ? "1" : "0");
+    }
+    if (f)
+        fclose(f);
+}
+
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                    LPSTR lpCmdLine, int nCmdShow)
 {
     /* One window pixel is one screen pixel, whatever the desktop scale. */
     SetProcessDPIAware();
     keep_timers_exact();
+    perf_settings();                /* before the first thread starts */
     {
         extern void options_menu_init(void);
         options_menu_init();        /* the resolution, before anything reads it */
@@ -323,6 +346,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* Unbuffered output for immediate visibility during debugging */
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
+    log_pump_start();
 
     printf("=== Kung Fu Chaos - Static Recompilation ===\n");
     printf("Loading XBE...\n");
@@ -343,6 +367,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         return 1;
     }
     printf("XBE loaded: %zu bytes\n", xbe_size);
+    {
+        extern void shader_setup(const void *xbe, size_t size);
+        shader_setup(xbe_data, xbe_size);
+    }
 
     /* Step 2: Initialize Xbox memory layout */
     printf("Initializing Xbox memory layout...\n");

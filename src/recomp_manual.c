@@ -20,6 +20,7 @@
 
 #include <stdio.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <stddef.h>   /* ptrdiff_t */
 
 /* ── ICALL trace ring buffer ───────────────────────────────── */
@@ -239,6 +240,26 @@ void sub_002BD200_enter(void)
     }
 }
 
+/* Swap. The game reads the pads right after it, so this is where to wait for the picture
+ * to be up: a button then shows one picture sooner (xbox_Nv2aWaitShown). Off with
+ * low_latency=0 in settings.ini. */
+extern void sub_002BE7A0_gen(void);
+void sub_002BE7A0(void)
+{
+    extern void xbox_Nv2aWaitShown(void);
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("KFC_LOW_LATENCY");
+        on = !e || *e != '0';
+    }
+    sub_002BE7A0_gen();
+    if (on) {
+        uint32_t a = g_eax;
+        xbox_Nv2aWaitShown();
+        g_eax = a;
+    }
+}
+
 /* -- The Video screen in the Options menu (options_menu.c) ------------------- */
 #include "options_menu.h"
 
@@ -304,6 +325,33 @@ void sub_00136A20(void)
         return;
     }
     sub_00136A20_gen();
+}
+
+/* The sets of files a scene needs, by name: load ([esp+4]), unload (edi), and the names
+ * of their contents ([esp+4]). Each in the language the set was loaded in. */
+#define LANG_CODE 0x00382240u
+extern void sub_001944F0_gen(void);
+void sub_001944F0(void)
+{
+    uint32_t code = options_menu_group(guest_read32(g_esp + 4), GROUP_LOAD);
+    sub_001944F0_gen();
+    guest_write32(LANG_CODE, code);
+}
+
+extern void sub_00194600_gen(void);
+void sub_00194600(void)
+{
+    uint32_t code = options_menu_group(g_edi, GROUP_UNLOAD);
+    sub_00194600_gen();
+    guest_write32(LANG_CODE, code);
+}
+
+extern void sub_00194BE0_gen(void);
+void sub_00194BE0(void)
+{
+    uint32_t code = options_menu_group(guest_read32(g_esp + 4), GROUP_LOOK);
+    sub_00194BE0_gen();
+    guest_write32(LANG_CODE, code);
 }
 
 /* A toggle writes out its value: ecx = toggle. */

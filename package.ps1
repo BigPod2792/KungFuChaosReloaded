@@ -14,7 +14,7 @@ foreach ($d in 'port', 'toolkit', 'licenses') { if (Test-Path "$to\$d") { Remove
 # The C# compiler that is part of Windows.
 $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $refs = 'System', 'System.Core', 'System.Drawing', 'System.Windows.Forms', 'System.IO.Compression', 'System.IO.Compression.FileSystem' | ForEach-Object { "/r:$_.dll" }
-& $csc /nologo /target:winexe /optimize+ /platform:x64 "/out:$to\Kung Fu Chaos Launcher.exe" "/win32icon:$proj\launcher\launcher.ico" "/win32manifest:$proj\launcher\launcher.manifest" "/resource:$proj\launcher\logo.png,logo.png" $refs "$proj\launcher\Disc.cs" "$proj\launcher\Setup.cs" "$proj\launcher\MainForm.cs"
+& $csc /nologo /target:winexe /optimize+ /platform:x64 "/out:$to\Kung Fu Chaos Reloaded.exe" "/win32icon:$proj\launcher\launcher.ico" "/win32manifest:$proj\launcher\launcher.manifest" "/resource:$proj\launcher\logo.png,logo.png" $refs "$proj\launcher\Disc.cs" "$proj\launcher\Setup.cs" "$proj\launcher\MainForm.cs"
 if ($LASTEXITCODE) { throw 'the launcher does not compile' }
 
 New-Item -ItemType Directory -Force "$to\port\src", "$to\toolkit\tools", "$to\toolkit\tests", "$to\toolkit\templates\runtime", "$to\licenses" | Out-Null
@@ -36,7 +36,7 @@ foreach ($n in 'README.md', 'LICENSE', 'THIRD-PARTY.md') { if (Test-Path "$proj\
 # The build tools, so that setup downloads nothing. The launcher knows where they come from
 # and their checksums; parts that a build never touches stay out.
 if (-not (Test-Path "$to\tools\llvm\bin\clang.exe") -or -not (Test-Path "$to\tools\sdl2\lib\x64\SDL2.lib")) {
-    $f = Start-Process "$to\Kung Fu Chaos Launcher.exe" '--fetch-tools' -PassThru; $null = $f.Handle; $f.WaitForExit()
+    $f = Start-Process "$to\Kung Fu Chaos Reloaded.exe" '--fetch-tools' -PassThru; $null = $f.Handle; $f.WaitForExit()
     if ($f.ExitCode) { throw 'the build tools could not be fetched' }
 }
 $unused = 'llvm\aarch64-w64-mingw32', 'llvm\armv7-w64-mingw32', 'llvm\i686-w64-mingw32', 'llvm\python', 'llvm\include\c++',
@@ -60,7 +60,7 @@ if ($Zip) {
     $z = "$Out\KungFuChaos-v$Version-Windows-x64.zip"
     if (Test-Path $z) { Remove-Item $z -Confirm:$false }
     # Windows' own tar writes zip files too, with the forward slashes the format asks for.
-    & "$env:SystemRoot\System32\tar.exe" -a -c -f $z -C $to 'Kung Fu Chaos Launcher.exe' recomplauncher.json port toolkit tools licenses
+    & "$env:SystemRoot\System32\tar.exe" -a -c -f $z -C $to 'Kung Fu Chaos Reloaded.exe' recomplauncher.json port toolkit tools licenses
     if ($LASTEXITCODE) { throw 'the zip could not be made' }
     '{0}: {1:N1} MB' -f $z, ((Get-Item $z).Length / 1MB)
 }
