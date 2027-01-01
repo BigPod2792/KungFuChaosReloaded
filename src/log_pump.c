@@ -13,44 +13,56 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static HANDLE s_from, s_to;
-static volatile LONG s_writing;
+#define MARK '\x01'         /* asks the thread to say when it has got this far */
+
+static HANDLE s_from, s_in, s_to, s_marked;
+
+static void put(const char *p, DWORD n)
+{
+    DWORD done;
+    for (; n; p += done, n -= done)
+        if (!WriteFile(s_to, p, n, &done, NULL) || !done)
+            return;
+}
 
 static DWORD WINAPI pump(LPVOID unused)
 {
     static char buf[65536];
-    DWORD n, done, at;
+    DWORD n, at, from;
     (void)unused;
-    /* Peek first, so that s_writing is up before the pipe is empty. */
-    for (;;) {
-        InterlockedExchange(&s_writing, 0);
-        if (!ReadFile(s_from, buf, 0, &n, NULL))    /* waits for something to be there */
-            return 0;
-        InterlockedExchange(&s_writing, 1);
-        if (!PeekNamedPipe(s_from, NULL, 0, NULL, &n, NULL))
-            return 0;
-        if (!n) {
-            Sleep(1);
-            continue;
-        }
-        if (!ReadFile(s_from, buf, n < sizeof buf ? n : sizeof buf, &n, NULL))
-            return 0;
-        for (at = 0; at < n; at += done)
-            if (!WriteFile(s_to, buf + at, n - at, &done, NULL) || !done)
-                break;
+    while (ReadFile(s_from, buf, sizeof buf, &n, NULL)) {
+        for (at = from = 0; at < n; at++)
+            if (buf[at] == MARK) {
+                put(buf + from, at - from);
+                from = at + 1;
+                SetEvent(s_marked);
+            }
+        put(buf + from, n - from);
     }
+    return 0;
 }
 
-/* Waits for the log to be out, half a second at most. */
+/* Waits for the log to be out, half a second at most. Nobody but the thread may touch the
+ * reading end, not even with PeekNamedPipe: Windows lets one caller at a time use it, and the
+ * thread sleeps in there. That hung the game when it was told to quit. */
 void log_pump_flush(void)
 {
-    int i;
+    static const char mark = MARK;
     DWORD n;
-    for (i = 0; s_from && i < 500; i++) {
-        if (PeekNamedPipe(s_from, NULL, 0, NULL, &n, NULL) && !n && !s_writing)
-            return;
-        Sleep(1);
-    }
+    if (!s_from)
+        return;
+    ResetEvent(s_marked);
+    if (WriteFile(s_in, &mark, 1, &n, NULL))
+        WaitForSingleObject(s_marked, 500);
+}
+
+/* The real place, for a program this one starts: it can have it, the pipe ends with us. */
+HANDLE log_pump_target(void)
+{
+    HANDLE h = NULL;
+    if (s_from && DuplicateHandle(GetCurrentProcess(), s_to, GetCurrentProcess(), &h, 0, TRUE, DUPLICATE_SAME_ACCESS))
+        return h;
+    return GetStdHandle(STD_ERROR_HANDLE);
 }
 
 void log_pump_start(void)
@@ -64,12 +76,14 @@ void log_pump_start(void)
     if (!DuplicateHandle(GetCurrentProcess(), real, GetCurrentProcess(), &s_to, 0, FALSE, DUPLICATE_SAME_ACCESS)
         || _pipe(fd, 1 << 20, _O_TEXT | _O_NOINHERIT))
         return;
+    s_marked = CreateEventA(NULL, FALSE, FALSE, NULL);
     s_from = (HANDLE)_get_osfhandle(fd[0]);
     t = CreateThread(NULL, 0, pump, NULL, 0, NULL);
     if (!t || _dup2(fd[1], _fileno(stderr))) {
         s_from = NULL;
         return;
     }
+    s_in = (HANDLE)_get_osfhandle(_fileno(stderr));
     CloseHandle(t);
     _close(fd[1]);
     atexit(log_pump_flush);

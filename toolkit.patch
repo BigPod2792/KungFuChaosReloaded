@@ -1,5 +1,5 @@
 diff --git a/src/apu/apu_core.c b/src/apu/apu_core.c
-index e54497f..88be5c2 100644
+index e54497f..b78fcc8 100644
 --- a/src/apu/apu_core.c
 +++ b/src/apu/apu_core.c
 @@ -25,6 +25,7 @@
@@ -15,7 +15,7 @@ index e54497f..88be5c2 100644
  #define APU_SEQ_HOLD_US 5000
  
 +/* RECOMP_APU_SEQ_HOLD_MS: a longer hold, for a title whose DirectSound keeps the sequencer
-+ * off longer. Shrek's (XDK 3911) takes about 11 ms every 38 ms: past the default, each stop
++ * off longer. The one of XDK 3911 takes about 11 ms every 38 ms: past the default, each stop
 + * left 3-7 ms of silence in every sound. */
 +static int64_t seq_hold_us(void)
 +{
@@ -406,7 +406,7 @@ index 84634eb..061b4e2 100644
      # Linux: platform layer (POSIX host primitives) + OpenSSL for crypto.
      find_package(OpenSSL REQUIRED)
 diff --git a/src/kernel/kernel_bridge.c b/src/kernel/kernel_bridge.c
-index 2c61727..00a93f1 100644
+index 2c61727..cb43de5 100644
 --- a/src/kernel/kernel_bridge.c
 +++ b/src/kernel/kernel_bridge.c
 @@ -30,6 +30,7 @@
@@ -480,7 +480,7 @@ index 2c61727..00a93f1 100644
 -    {
 +     * identical from inside the title -- the first bytes settle it.
 +     * Not under RECOMP_QUIET: stderr is unbuffered, and a title that loads a level in
-+     * small reads (Shrek) spent much of its load writing these lines. */
++     * small reads spent much of its load writing these lines. */
 +    static int quiet = -1;
 +    if (quiet < 0) {
 +        const char *e = getenv("RECOMP_QUIET");
@@ -507,7 +507,7 @@ index 2c61727..00a93f1 100644
                      g_kernel_call_count, ordinal, slot, g_esp);
              /* And which ones, ranked. "Latest" names whatever the sample
 diff --git a/src/kernel/kernel_file.c b/src/kernel/kernel_file.c
-index 398ae5e..2a54873 100644
+index 398ae5e..1f05886 100644
 --- a/src/kernel/kernel_file.c
 +++ b/src/kernel/kernel_file.c
 @@ -380,6 +380,13 @@ NTSTATUS __stdcall xbox_NtCreateFile(
@@ -515,7 +515,7 @@ index 398ae5e..2a54873 100644
                  cache_volume = xbox_is_cache_partition_image(leaf);
              *slash = 0;
 +            /* The files of X:, Y: and Z: are in Cache (kernel_path.c), not beside
-+             * the images. Shrek lists z:\ to compare its copy of a level with the
++             * the images. A game lists z:\ to compare its copy of a level with the
 +             * disc's; shown the images it copied over a file it had open. */
 +            if (cache_volume && wcslen(win_path) + 7 < MAX_PATH) {
 +                wcscat_s(win_path, MAX_PATH, L"\\Cache");
