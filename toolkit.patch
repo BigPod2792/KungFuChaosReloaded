@@ -1,3 +1,36 @@
+diff --git a/src/apu/apu_core.c b/src/apu/apu_core.c
+index e54497f..dc34d86 100644
+--- a/src/apu/apu_core.c
++++ b/src/apu/apu_core.c
+@@ -1213,6 +1213,19 @@ static void se_frame(MCPXAPUState *d)
+  * tone keep running, and is not held again until the VP has rendered. */
+ #define APU_SEQ_HOLD_US 5000
+ 
++/* RECOMP_APU_SEQ_HOLD_MS: a longer hold, for a title whose DirectSound keeps the sequencer
++ * off longer. Shrek's (XDK 3911) takes about 11 ms every 38 ms: past the default, each stop
++ * left 3-7 ms of silence in every sound. */
++static int64_t seq_hold_us(void)
++{
++    static int64_t us;
++    if (!us) {
++        const char *e = getenv("RECOMP_APU_SEQ_HOLD_MS");
++        us = e && atoi(e) > 0 ? atoi(e) * 1000 : APU_SEQ_HOLD_US;
++    }
++    return us;
++}
++
+ int mcpx_apu_frame_kind(MCPXAPUState *d, int64_t now_us)
+ {
+     int xcntmode = GET_MASK(qatomic_read(&d->regs[NV_PAPU_SECTL]),
+@@ -1226,7 +1239,7 @@ int mcpx_apu_frame_kind(MCPXAPUState *d, int64_t now_us)
+             d->seq_off = true;
+             d->seq_off_us = now_us;
+         }
+-        if (now_us - d->seq_off_us < APU_SEQ_HOLD_US)
++        if (now_us - d->seq_off_us < seq_hold_us())
+             return APU_FRAME_HELD;
+         d->seq_ran = false;
+         return APU_FRAME_LIGHT;
 diff --git a/src/input/CMakeLists.txt b/src/input/CMakeLists.txt
 index ae6228d..2df72c5 100644
 --- a/src/input/CMakeLists.txt
@@ -356,7 +389,7 @@ index 84634eb..4e6ac49 100644
      # Linux: platform layer (POSIX host primitives) + OpenSSL for crypto.
      find_package(OpenSSL REQUIRED)
 diff --git a/src/kernel/kernel_bridge.c b/src/kernel/kernel_bridge.c
-index 2c61727..ce8fdee 100644
+index 2c61727..ca4419e 100644
 --- a/src/kernel/kernel_bridge.c
 +++ b/src/kernel/kernel_bridge.c
 @@ -2457,6 +2457,17 @@ static void bridge_AvSetDisplayMode(void)
@@ -377,7 +410,25 @@ index 2c61727..ce8fdee 100644
          xbox_FramebufferWindowSet(fb_va, pitch);
          xbox_FramebufferWindowStart();
  
-@@ -10966,9 +10977,14 @@ static void kernel_thunk_dispatch_body(void)
+@@ -4850,8 +4861,15 @@ static void bridge_NtReadFile(void)
+ 
+     /* What a read actually delivered. A decoder that rejects its input cannot
+      * say whether the bytes were wrong or the read was, and the two look
+-     * identical from inside the title -- the first bytes settle it. */
+-    {
++     * identical from inside the title -- the first bytes settle it.
++     * Not under RECOMP_QUIET: stderr is unbuffered, and a title that loads a level in
++     * small reads (Shrek) spent much of its load writing these lines. */
++    static int quiet = -1;
++    if (quiet < 0) {
++        const char *e = getenv("RECOMP_QUIET");
++        quiet = e && *e && *e != '0';
++    }
++    if (!quiet) {
+         const uint8_t *p = (const uint8_t *)XBOX_TO_NATIVE(buffer_va);
+         uint32_t got = (uint32_t)ios.Information;
+         /* The offset matters as much as the length. A title streaming a pack
+@@ -10966,9 +10984,14 @@ static void kernel_thunk_dispatch_body(void)
  
      {
          static DWORD last_summary_tick = 0;
@@ -3966,6 +4017,24 @@ index bacf505..d89404c 100644
 +int nv2a_vsh_writes_constants(void);
 +
  #endif
+diff --git a/src/kernel/xbox_memory_layout.c b/src/kernel/xbox_memory_layout.c
+index 36739a1..cdbb3b0 100644
+--- a/src/kernel/xbox_memory_layout.c
++++ b/src/kernel/xbox_memory_layout.c
+@@ -1900,7 +1900,12 @@ static DWORD WINAPI nv2a_ack_thread(LPVOID param)
+         if (s_nv2a_trace) {
+             static uint32_t last_start = 0xFFFFFFFFu;
+             uint32_t start = *(volatile uint32_t *)((char *)regs + 0x600800);
+-            if (start != last_start) {
++            static int quiet = -1;
++            if (quiet < 0) {
++                const char *e = getenv("RECOMP_QUIET");
++                quiet = e && *e && *e != '0';
++            }
++            if (start != last_start && !quiet) {
+                 last_start = start;
+                 fprintf(stderr, "  [NV2A] PCRTC_START = 0x%08X\n", start);
+                 fflush(stderr);
 diff --git a/src/usb/ohci.c b/src/usb/ohci.c
 index 94c6b17..e116399 100644
 --- a/src/usb/ohci.c
