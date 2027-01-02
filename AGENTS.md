@@ -4,7 +4,7 @@ Built on the recomp framework. **Read `..\recomp-framework\AGENTS.md` first**; i
 work and the commands. This file is only what is special about this game.
 
 - Disc: Europe (En,Fr,De), title ID 0x4D530031, XDK 5120. Repository: KungFuChaosReloaded, public, released.
-- Players have v0.5.2 and older: an update is unpacked over it and must keep saves and `settings.ini`.
+- Players have v0.6.0 and older: an update is unpacked over it and must keep saves and `settings.ini`.
 
 ## Files
 
@@ -14,6 +14,7 @@ work and the commands. This file is only what is special about this game.
   language change, the picture's shape
 - `src/shader_list.h`: written by the framework's `tools/shader-list.py`
 - `art/make-pads.ps1`: draws every picture in `art/pads`
+- Texture Upscaling: textures are in `.group` and `.level`; eight light beams stay as they are (`k_kept` in `game.c`)
 - `PROFILING.md`: for players whose game is slow
 
 ## Button pictures of the disc

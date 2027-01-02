@@ -11,6 +11,19 @@ the GNU LGPL, version 2.1 or later. `toolkit\NOTICE` lists them with their autho
 `toolkit\LICENSES` has the licence text. They are supplied as source, and the launcher
 compiles that source, so you can change them and build again.
 
+**bc7enc** (`framework\runtime\bc7enc.c`), https://github.com/richgel999/bc7enc_rdo, MIT licence or public domain,
+Copyright (c) 2020 Richard Geldreich, Jr.. It compresses the upscaled textures.
+
+## Texture Upscaling in the release
+
+In `tools\upscaler`, with their licence texts; the two DLLs are also part of the built game.
+
+| Part | From | Licence |
+| --- | --- | --- |
+| Real-ESRGAN, general x4v3 (`model.onnx`, converted to ONNX) | github.com/xinntao/Real-ESRGAN | BSD 3-Clause, `model-LICENSE.txt` |
+| ONNX Runtime | github.com/microsoft/onnxruntime | MIT, `onnxruntime-LICENSE.txt` |
+| DirectML | nuget.org, Microsoft.AI.DirectML | Microsoft's own terms, `DirectML-LICENSE.txt` |
+
 ## Build tools in the release
 
 In `tools\`, from their makers, with parts that are not needed left out. They are used during setup;

@@ -28,7 +28,7 @@ You need:
 - GPU with Direct3D 11 (feature level 11.0) support
 - An unmodified copy of the **European** release (English, French, German): a disc image
   (`.iso`) or a folder with its files; other regions have not been tested
-- Around 6 GB of free space
+- Around 6 GB of free space, or 8 GB with Texture Upscaling
 
 Then:
 

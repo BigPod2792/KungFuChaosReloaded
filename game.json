@@ -14,7 +14,7 @@
     "logo_text": "BigPod Recomps",
     "old_names": ["Kung Fu Chaos Launcher"],
     "options": [
-      "resolution", "shape", "icons", "display",
+      "resolution", "textures", "shape", "icons", "display",
       { "key": "language", "label": "Language", "help": "Texts and voices. Automatic follows Windows.", "default": "auto",
         "choices": [["auto", "Automatic"], ["english", "English"], ["french", "Français"], ["german", "Deutsch"]] }
     ]

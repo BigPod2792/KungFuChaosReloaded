@@ -1,5 +1,20 @@
 A launcher builds a native Windows version of *Kung Fu Chaos* (Xbox, 2003) from **your own disc image**. No game data is included.
 
+# New in v0.6.0
+
+## Texture Upscaling
+
+- New Texture Upscaling option: Off, 2x or 4x. Portraits, lettering and scenery look sharper, especially at 1440p and 4K.
+- Find it in the launcher, or in the game under Game Options > Extras. It is off by default.
+- Textures are upscaled on your own PC from your own disc image, the first time you start the game with the option on. This is a one time process that takes between 1-2 minutes on an average PC; slower graphics cards may take longer. This feature requires 1.5 GB of extra disk space.
+- You can close the window to play right away. The rest is finished at the next start.
+
+## Improvements
+
+- Floors and other surfaces seen at an angle are sharper, even with Texture Upscaling off.
+- The "wiggle" prompt over stunned fighters now matches your controller.
+- The window shown while shaders are built now matches the launcher.
+
 # New in v0.5.2
 
 ## Bug Fixes
@@ -34,7 +49,7 @@ A launcher builds a native Windows version of *Kung Fu Chaos* (Xbox, 2003) from 
 3. Wait while it builds the game, usually a few minutes. This happens once.
 4. Press Play.
 
-You need Windows 10 or 11 (64-bit), a graphics chip with Direct3D 11, about 6 GB of free space, and an unmodified copy of the **European** release. Other releases do not work yet.
+You need Windows 10 or 11 (64-bit), a graphics chip with Direct3D 11, about 6 GB of free space (8 GB with Texture Upscaling), and an unmodified copy of the **European** release. Other releases do not work yet.
 
 The program is not signed, so Windows may show a "Windows protected your PC" message the first time.
 

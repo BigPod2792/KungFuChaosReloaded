@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: BigPod2792/xbox-recomp-tools
-          ref: main           # better: the commit this game was last tested with
+          ref: 1b6cd5b42496573a9c553e775101b05f0717bf53
           path: recomp-framework
       - name: Fetch and patch the toolkit
         shell: powershell

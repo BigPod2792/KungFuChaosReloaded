@@ -41,6 +41,7 @@ static struct {
     uint32_t    object, value;          /* guest: the property, its index */
 } s_row[] = {
     { &g_rows[ROW_RESOLUTION], "VideoResolution", { "VIDEO_RES_480", "VIDEO_RES_1080", "VIDEO_RES_1440", "VIDEO_RES_4K" } },
+    { &g_rows[ROW_TEXTURES], "VideoTextures", { "VIDEO_TEX_OFF", "VIDEO_TEX_2X", "VIDEO_TEX_4X" } },
     { &g_rows[ROW_SHAPE],   "VideoShape",    { "VIDEO_SHAPE_4_3", "VIDEO_SHAPE_16_9", "VIDEO_SHAPE_16_10" } },
     { &g_rows[ROW_ICONS],   "VideoIcons",    { "VIDEO_ICONS_AUTO", "VIDEO_ICONS_PS5", "VIDEO_ICONS_XBOX", "VIDEO_ICONS_OLD" } },
     { &g_rows[ROW_DISPLAY], "VideoDisplay",  { "VIDEO_DISPLAY_WIN", "VIDEO_DISPLAY_LESS", "VIDEO_DISPLAY_FULL" } },
@@ -123,6 +124,17 @@ static const struct { const char *key; const wchar_t *text[3]; } k_text[] = {
     { "VIDEO_RES_1080", { L"1080p" } },
     { "VIDEO_RES_1440", { L"1440p" } },
     { "VIDEO_RES_4K", { L"4K" } },
+    { "VIDEO_TEX", { L"<0.8>Texture Upscaling",
+        L"<0.8>Textures am\x00e9" L"lior\x00e9" L"es",
+        L"<0.8>Textur-Upscaling" } },
+    { "VIDEO_TEX_SUB", { L"Sharper Textures, Requires Restart",
+        L"Textures plus nettes, red\x00e9" L"marrage requis",
+        L"Sch\x00e4" L"rfere Texturen, Neustart erforderlich" } },
+    { "VIDEO_TEX_OFF", { L"Off",
+        L"Non",
+        L"Aus" } },
+    { "VIDEO_TEX_2X", { L"2x" } },
+    { "VIDEO_TEX_4X", { L"4x" } },
     { "VIDEO_SHAPE", { L"Aspect Ratio",
         L"Format d'image",
         L"Bildformat" } },
@@ -446,25 +458,29 @@ static const char k_row[] =
 
 static const char k_screen[] =
     "\r\n<SCREEN thisscreen=\"videooptions.fes\" nextscreen=\"gameoptions.fes\" title=\"VIDEO_TITLE\" "
-    "screentype=\"SCREEN_TYPE_CULDESAC\" selectablesheight=\"5\" "
+    "screentype=\"SCREEN_TYPE_CULDESAC\" selectablesheight=\"6\" "
     "negativebutton=\"B\" negativebuttontext=\"IDS_BUTTON_BACK\">\r\n\r\n"
-    "\t<TOGGLE text=\"VIDEO_RES\" verticalposition=\"0.30\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "\t<TOGGLE text=\"VIDEO_RES\" verticalposition=\"0.26\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
     "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_RES_SUB\" globalproperty=\"VideoResolution\" "
     "entrancetotaltime=\"0.30\" entrancedelay=\"0.00\" entrancestyle=\"SLIDE_DOWN\" "
     "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\" active=\"true\"></TOGGLE>\r\n\r\n"
-    "\t<TOGGLE text=\"VIDEO_SHAPE\" verticalposition=\"0.40\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "\t<TOGGLE text=\"VIDEO_TEX\" verticalposition=\"0.352\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_TEX_SUB\" globalproperty=\"VideoTextures\" "
+    "entrancetotaltime=\"0.30\" entrancedelay=\"0.04\" entrancestyle=\"SLIDE_DOWN\" "
+    "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\"></TOGGLE>\r\n\r\n"
+    "\t<TOGGLE text=\"VIDEO_SHAPE\" verticalposition=\"0.444\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
     "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_SHAPE_SUB\" globalproperty=\"VideoShape\" "
     "entrancetotaltime=\"0.30\" entrancedelay=\"0.07\" entrancestyle=\"SLIDE_DOWN\" "
     "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\"></TOGGLE>\r\n\r\n"
-    "\t<TOGGLE text=\"VIDEO_DISPLAY\" verticalposition=\"0.50\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "\t<TOGGLE text=\"VIDEO_DISPLAY\" verticalposition=\"0.536\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
     "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_DISPLAY_SUB\" globalproperty=\"VideoDisplay\" "
     "entrancetotaltime=\"0.30\" entrancedelay=\"0.14\" entrancestyle=\"SLIDE_DOWN\" "
     "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\"></TOGGLE>\r\n\r\n"
-    "\t<TOGGLE text=\"VIDEO_ICONS\" verticalposition=\"0.60\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "\t<TOGGLE text=\"VIDEO_ICONS\" verticalposition=\"0.628\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
     "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_ICONS_SUB\" globalproperty=\"VideoIcons\" "
     "entrancetotaltime=\"0.30\" entrancedelay=\"0.21\" entrancestyle=\"SLIDE_DOWN\" "
     "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\"></TOGGLE>\r\n\r\n"
-    "\t<TOGGLE text=\"VIDEO_LANG\" verticalposition=\"0.70\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
+    "\t<TOGGLE text=\"VIDEO_LANG\" verticalposition=\"0.72\" horizontalposition=\"0.5\" width=\"512\" height=\"64\" "
     "valuehorizontalposition=\"0.77\" subtitle=\"VIDEO_LANG_SUB\" globalproperty=\"VideoLanguage\" "
     "entrancetotaltime=\"0.30\" entrancedelay=\"0.28\" entrancestyle=\"SLIDE_DOWN\" "
     "exittotaltime=\"0.30\" exitdelay=\"0.00\" exitstyle=\"SLIDE_DOWN\"></TOGGLE>\r\n\r\n"
